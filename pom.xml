@@ -13,6 +13,7 @@
   <!-- sunucu ve istemci kendi pom.xml dosyalarini ekleyince buraya eklenir. -->
   <modules>
     <module>kutuphane</module>
+    <module>sunucu</module>
   </modules>
 
   <properties>
