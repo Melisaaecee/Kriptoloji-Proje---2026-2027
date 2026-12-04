@@ -14,6 +14,7 @@
   <modules>
     <module>kutuphane</module>
     <module>sunucu</module>
+    <module>istemci</module>
   </modules>
 
   <properties>
