@@ -1,10 +1,14 @@
 package ktu.guvenlihaberlesme.crypto.aes;
 
+import java.security.GeneralSecurityException;
+import java.security.InvalidKeyException;
 import java.security.SecureRandom;
 import java.util.Arrays;
+import javax.crypto.BadPaddingException;
+import javax.crypto.IllegalBlockSizeException;
 
 /** AES-128 CBC, PKCS7 padding. Çıktı: [16 bayt IV][şifreli bloklar]. */
-public final class AesCbc {
+public final class AesCbc implements MesajSifreleyici {
 
     private static final int B = Aes128BlockCipher.BLOCK_BYTES;
     private static final SecureRandom RNG = new SecureRandom();
@@ -15,7 +19,9 @@ public final class AesCbc {
         this.cipher = cipher;
     }
 
-    public byte[] encrypt(byte[] key, byte[] plain) {
+    @Override
+    public byte[] encrypt(byte[] key, byte[] plain) throws GeneralSecurityException {
+        anahtarKontrol(key);
         byte[] iv = new byte[B];
         RNG.nextBytes(iv);
 
@@ -38,9 +44,11 @@ public final class AesCbc {
         return out;
     }
 
-    public byte[] decrypt(byte[] key, byte[] data) {
+    @Override
+    public byte[] decrypt(byte[] key, byte[] data) throws GeneralSecurityException {
+        anahtarKontrol(key);
         if (data.length < 2 * B || data.length % B != 0) {
-            throw new IllegalArgumentException("Geçersiz şifreli veri boyu: " + data.length);
+            throw new IllegalBlockSizeException("Geçersiz şifreli veri boyu: " + data.length);
         }
         byte[] plain = new byte[data.length - B];
         byte[] prev = Arrays.copyOfRange(data, 0, B);
@@ -54,13 +62,19 @@ public final class AesCbc {
         }
         int pad = plain[plain.length - 1] & 0xff;
         if (pad < 1 || pad > B || pad > plain.length) {
-            throw new IllegalArgumentException("Geçersiz padding");
+            throw new BadPaddingException("Geçersiz padding");
         }
         for (int i = plain.length - pad; i < plain.length; i++) {
             if ((plain[i] & 0xff) != pad) {
-                throw new IllegalArgumentException("Geçersiz padding");
+                throw new BadPaddingException("Geçersiz padding");
             }
         }
         return Arrays.copyOf(plain, plain.length - pad);
+    }
+
+    private static void anahtarKontrol(byte[] key) throws InvalidKeyException {
+        if (key == null || key.length != Aes128BlockCipher.KEY_BYTES) {
+            throw new InvalidKeyException("AES-128 anahtarı 16 bayt olmalı");
+        }
     }
 }
