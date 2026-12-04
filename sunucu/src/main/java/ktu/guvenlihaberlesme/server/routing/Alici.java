@@ -1,6 +1,7 @@
 package ktu.guvenlihaberlesme.server.routing;
 
 import java.security.GeneralSecurityException;
+import ktu.guvenlihaberlesme.protocol.MessageType;
 
 /** Yönlendiricinin mesaj iletebildiği uç (bir istemci oturumu). */
 public interface Alici {
@@ -9,5 +10,5 @@ public interface Alici {
     boolean hazirMi();
 
     /** Düz veriyi bu alıcının kendi kanalıyla şifreleyip gönderir. */
-    void gonderDuz(byte tip, byte[] duzVeri) throws GeneralSecurityException;
+    void gonderDuz(MessageType tip, byte[] duzVeri) throws GeneralSecurityException;
 }

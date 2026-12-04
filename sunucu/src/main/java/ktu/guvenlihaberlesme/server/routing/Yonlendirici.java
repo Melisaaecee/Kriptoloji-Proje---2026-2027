@@ -3,6 +3,7 @@ package ktu.guvenlihaberlesme.server.routing;
 import java.security.GeneralSecurityException;
 import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
+import ktu.guvenlihaberlesme.protocol.MessageType;
 
 /** Bağlı alıcıları tutar ve bir mesajı göndericiden başka hazır alıcılara iletir. */
 public final class Yonlendirici {
@@ -18,7 +19,7 @@ public final class Yonlendirici {
     }
 
     /** En az bir alıcıya iletildiyse true. Bir alıcıdaki hata diğerlerini ve göndericiyi etkilemez. */
-    public boolean digerlerineIlet(Alici gonderen, byte tip, byte[] duzVeri) {
+    public boolean digerlerineIlet(Alici gonderen, MessageType tip, byte[] duzVeri) {
         boolean iletildi = false;
         for (Alici alici : aliciler) {
             if (alici == gonderen || !alici.hazirMi()) {

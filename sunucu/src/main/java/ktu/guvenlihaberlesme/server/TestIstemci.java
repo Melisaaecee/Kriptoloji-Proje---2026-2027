@@ -19,6 +19,7 @@ import ktu.guvenlihaberlesme.crypto.aes.JdkAes128;
 import ktu.guvenlihaberlesme.crypto.kex.KexMethod;
 import ktu.guvenlihaberlesme.crypto.kex.KeyExchange;
 import ktu.guvenlihaberlesme.protocol.Cerceve;
+import ktu.guvenlihaberlesme.protocol.MessageType;
 
 /** Geçici test istemcisi. Argümanlar: g|d (güvenli|güvensiz) ve yöntem sırası (0-3). */
 public class TestIstemci {
@@ -27,21 +28,24 @@ public class TestIstemci {
 
     public static void main(String[] args) throws Exception {
         boolean guvenli = args.length > 0 && args[0].equals("g");
-        int yontem = args.length > 1 ? Integer.parseInt(args[1]) : 0;
+        KexMethod yontem = KexMethod.values()[args.length > 1 ? Integer.parseInt(args[1]) : 0];
         AesCbc aes = new AesCbc(new JdkAes128());
 
         Socket s = new Socket("127.0.0.1", 5000);
         DataInputStream in = new DataInputStream(new BufferedInputStream(s.getInputStream()));
         DataOutputStream out = new DataOutputStream(new BufferedOutputStream(s.getOutputStream()));
 
-        Cerceve.yaz(out, Cerceve.HELLO, new byte[]{(byte) (guvenli ? 1 : 0), (byte) yontem});
+        String hello = guvenli ? "MODE=GUVENLI;KEX=" + yontem.name() : "MODE=GUVENSIZ;KEX=YOK";
+        Cerceve.yaz(out, MessageType.HELLO, hello.getBytes(StandardCharsets.UTF_8));
+        bekle(in, MessageType.SERVER_HELLO);
+
         byte[] anahtar = null;
         if (guvenli) {
-            Cerceve.Mesaj m = Cerceve.oku(in);
-            KeyExchange.ClientResult r = KexMethod.values()[yontem].create().respond(m.veri());
-            Cerceve.yaz(out, Cerceve.KEY_EXCHANGE, r.replyMessage());
+            Cerceve.Mesaj init = bekle(in, MessageType.KEX_INIT);
+            KeyExchange.ClientResult r = yontem.create().respond(init.veri());
+            Cerceve.yaz(out, MessageType.KEX_PAYLOAD, r.replyMessage());
             anahtar = r.aesKey().getEncoded();
-            Cerceve.oku(in); // ACK
+            bekle(in, MessageType.ACK);
             System.out.println("Anahtar kuruldu.");
         }
         final byte[] k = anahtar;
@@ -55,27 +59,44 @@ public class TestIstemci {
             if (satir.startsWith("/dosya ")) {
                 dosyaGonder(out, aes, k, Path.of(satir.substring(7).trim()));
             } else {
-                gonder(out, aes, k, Cerceve.TEXT, satir.getBytes(StandardCharsets.UTF_8));
+                gonder(out, aes, k, MessageType.TEXT_MSG, satir.getBytes(StandardCharsets.UTF_8));
             }
         }
     }
 
-    static void gonder(DataOutputStream out, AesCbc aes, byte[] k, byte tip, byte[] duz)
+    static Cerceve.Mesaj bekle(DataInputStream in, MessageType beklenen) throws IOException {
+        Cerceve.Mesaj m = Cerceve.oku(in);
+        if (m.tip() == MessageType.ERROR) {
+            throw new IOException("Sunucu hatası: " + new String(m.veri(), StandardCharsets.UTF_8));
+        }
+        if (m.tip() != beklenen) {
+            throw new IOException(beklenen + " bekleniyordu, " + m.tip() + " geldi");
+        }
+        return m;
+    }
+
+    /** Sadece bu tiplerin verisi güvenli modda şifrelidir. */
+    static boolean sifreliTip(MessageType t) {
+        return t == MessageType.TEXT_MSG || t == MessageType.FILE_META
+                || t == MessageType.FILE_CHUNK || t == MessageType.FILE_END;
+    }
+
+    static void gonder(DataOutputStream out, AesCbc aes, byte[] k, MessageType tip, byte[] duz)
             throws IOException, GeneralSecurityException {
         Cerceve.yaz(out, tip, k != null ? aes.encrypt(k, duz) : duz);
     }
 
     static void dosyaGonder(DataOutputStream out, AesCbc aes, byte[] k, Path yol)
             throws IOException, GeneralSecurityException {
-        gonder(out, aes, k, Cerceve.FILE_START, yol.getFileName().toString().getBytes(StandardCharsets.UTF_8));
+        gonder(out, aes, k, MessageType.FILE_META, yol.getFileName().toString().getBytes(StandardCharsets.UTF_8));
         try (InputStream is = Files.newInputStream(yol)) {
             byte[] tampon = new byte[PARCA];
             int n;
             while ((n = is.read(tampon)) > 0) {
-                gonder(out, aes, k, Cerceve.FILE_CHUNK, Arrays.copyOf(tampon, n));
+                gonder(out, aes, k, MessageType.FILE_CHUNK, Arrays.copyOf(tampon, n));
             }
         }
-        gonder(out, aes, k, Cerceve.FILE_END, new byte[0]);
+        gonder(out, aes, k, MessageType.FILE_END, new byte[0]);
         System.out.println("Dosya gönderildi: " + yol);
     }
 
@@ -84,21 +105,22 @@ public class TestIstemci {
         try {
             while (true) {
                 Cerceve.Mesaj m = Cerceve.oku(in);
-                byte[] duz = k != null ? aes.decrypt(k, m.veri()) : m.veri();
+                byte[] duz = (k != null && sifreliTip(m.tip())) ? aes.decrypt(k, m.veri()) : m.veri();
                 switch (m.tip()) {
-                    case Cerceve.TEXT -> System.out.println("Gelen: " + new String(duz, StandardCharsets.UTF_8));
-                    case Cerceve.FILE_START -> {
+                    case TEXT_MSG -> System.out.println("Gelen: " + new String(duz, StandardCharsets.UTF_8));
+                    case FILE_META -> {
                         Files.createDirectories(Path.of("test_gelen"));
                         String ad = Path.of(new String(duz, StandardCharsets.UTF_8)).getFileName().toString();
                         dosya = Files.newOutputStream(Path.of("test_gelen", ad));
                         System.out.println("Dosya geliyor: " + ad);
                     }
-                    case Cerceve.FILE_CHUNK -> dosya.write(duz);
-                    case Cerceve.FILE_END -> {
+                    case FILE_CHUNK -> dosya.write(duz);
+                    case FILE_END -> {
                         dosya.close();
                         dosya = null;
                         System.out.println("Dosya alındı (test_gelen klasörü).");
                     }
+                    case ERROR -> System.out.println("Sunucu hatası: " + new String(duz, StandardCharsets.UTF_8));
                     default -> { }
                 }
             }
