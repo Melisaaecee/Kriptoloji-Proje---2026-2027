@@ -20,6 +20,12 @@ Gereken tek şey JDK 17. Maven kurmak gerekmez, depo kökündeki `mvnw` onu kend
 
 İlki derler ve testleri çalıştırır, ikincisi ölçüm tablosunu yazar. Sonucu dosyaya almak için ikinci komuta `-Dexec.args=olcum/kex.csv` eklenir; dosya depo kökündeki `olcum/` klasörüne yazılır.
 
+Manuel AES ile JDK AES'i aynı girdiyle karşılaştırmak için (rapordaki Manuel AES bölümü):
+
+```bash
+./mvnw -q -pl kutuphane compile exec:java -Dexec.mainClass=ktu.guvenlihaberlesme.crypto.aes.AesKarsilastirma
+```
+
 ## Sürümler
 
 | Bileşen | Sürüm |
@@ -50,7 +56,7 @@ SecretKey serverKey = server.complete(toServer);     // clientKey ile aynı anah
 
 ## Durum ve sınırlar
 
-- `ManualAes128` henüz yazılmadı. Bitince `ManualAes128Test` üzerindeki `@Disabled` kaldırılır; test FIPS 197 vektörüyle ve rastgele girdilerle JDK çıktısına karşı doğrular.
+- `ManualAes128` kütüphanesiz AES-128'dir (S-box, ShiftRows, MixColumns, AddRoundKey, anahtar genişletme). `ManualAes128Test` onu FIPS 197 örneğiyle ve 1000 rastgele blokta JDK çıktısıyla karşılaştırır.
 - `KexBenchmark` tek süreçte ölçer: `exchange_ms` ağ gecikmesini, `wire_bytes` TCP ve çerçeve başlıklarını içermez.
 - DH'de `keygen_ms` yalnızca anahtar çiftini kapsar; JDK 2048 bit için hazır grup kullanır, parametre üretmez.
 - Anahtar değişimlerinde kimlik doğrulama yoktur. Ağdaki aktif bir saldırgan ortadaki adam saldırısı yapabilir; ödev kapsamı bunu istemez ama raporda belirtilmelidir.
