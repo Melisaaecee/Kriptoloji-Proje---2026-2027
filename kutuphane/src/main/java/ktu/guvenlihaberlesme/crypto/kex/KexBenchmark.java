@@ -10,12 +10,17 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
 import javax.crypto.SecretKey;
+import ktu.guvenlihaberlesme.crypto.sig.ServerIdentity;
+import ktu.guvenlihaberlesme.crypto.sig.TrustedServerKey;
 
 /**
  * Rapordaki tablo için her yöntemi tek süreçte ölçer: 10 ölçümün ortalaması.
  *
  * <p>keygen_ms sunucu anahtar üretimi, exchange_ms istemci yanıtı ile sunucu tamamlamanın toplamıdır;
  * ağ gecikmesi dahil değildir. wire_bytes iki mesajın yük boyudur; TCP ve çerçeve başlıkları dahil değildir.
+ *
+ * <p>İlk dört satır ödevin istediği tablodur. Sonraki dört satır aynı yöntemlerin ML-DSA-65 imzalı
+ * hâlidir ({@link AuthenticatedKeyExchange}); en sonda ML-DSA-65'in kendi süreleri yazılır.
  *
  * <p>Kullanım: {@code KexBenchmark [csv-dosyası]}
  */
@@ -37,14 +42,22 @@ public final class KexBenchmark {
     public static void main(String[] args) throws GeneralSecurityException, IOException {
         List<String> csv = new ArrayList<>();
         csv.add("method,keygen_ms,exchange_ms,wire_bytes");
-        System.out.printf("%-12s %12s %12s %11s%n", "method", "keygen_ms", "exchange_ms", "wire_bytes");
+        System.out.printf("%-24s %12s %12s %11s%n", "method", "keygen_ms", "exchange_ms", "wire_bytes");
         for (KexMethod method : KexMethod.values()) {
-            Result r = measure(method.create());
-            System.out.printf(Locale.ROOT, "%-12s %12.3f %12.3f %11d%n",
-                    r.name(), r.keygenMs(), r.exchangeMs(), r.wireBytes());
-            csv.add(String.format(Locale.ROOT, "%s,%.3f,%.3f,%d",
-                    r.name(), r.keygenMs(), r.exchangeMs(), r.wireBytes()));
+            row(measure(method.create()), csv);
         }
+
+        // Aynı dört yöntem, sunucu mesajı ML-DSA-65 ile imzalı. Kimlik uzun ömürlüdür, bir kez üretilir;
+        // imzalı satırlarda keygen_ms imzalamayı, exchange_ms imza doğrulamayı da içerir.
+        System.out.println();
+        ServerIdentity identity = ServerIdentity.generate();
+        for (KexMethod method : KexMethod.values()) {
+            row(measure(AuthenticatedKeyExchange.forBothSides(method.create(), identity)), csv);
+        }
+
+        System.out.println();
+        mlDsaPrimitives();
+
         if (args.length > 0) {
             Path out = Path.of(args[0]);
             if (out.getParent() != null) {
@@ -52,6 +65,44 @@ public final class KexBenchmark {
             }
             Files.write(out, csv, StandardCharsets.UTF_8);
         }
+    }
+
+    private static void row(Result r, List<String> csv) {
+        System.out.printf(Locale.ROOT, "%-24s %12.3f %12.3f %11d%n",
+                r.name(), r.keygenMs(), r.exchangeMs(), r.wireBytes());
+        csv.add(String.format(Locale.ROOT, "%s,%.3f,%.3f,%d",
+                r.name(), r.keygenMs(), r.exchangeMs(), r.wireBytes()));
+    }
+
+    /** ML-DSA-65'in kendi maliyeti: kimlik üretimi (bir kez), imzalama ve doğrulama. */
+    private static void mlDsaPrimitives() throws GeneralSecurityException {
+        byte[] message = new byte[1184];
+        for (int i = 0; i < WARMUP_ROUNDS; i++) {
+            ServerIdentity id = ServerIdentity.generate();
+            id.publicKey().verify(message, id.sign(message));
+        }
+        long keygen = 0;
+        long sign = 0;
+        long verify = 0;
+        for (int i = 0; i < ROUNDS; i++) {
+            long t0 = System.nanoTime();
+            ServerIdentity id = ServerIdentity.generate();
+            long t1 = System.nanoTime();
+            byte[] signature = id.sign(message);
+            long t2 = System.nanoTime();
+            if (!id.publicKey().verify(message, signature)) {
+                throw new IllegalStateException("ML-DSA-65 imzası doğrulanamadı");
+            }
+            long t3 = System.nanoTime();
+            keygen += t1 - t0;
+            sign += t2 - t1;
+            verify += t3 - t2;
+        }
+        System.out.printf(Locale.ROOT,
+                "ML-DSA-65: kimlik üretimi %.3f ms, imzalama %.3f ms, doğrulama %.3f ms; "
+                        + "açık anahtar %d bayt, imza %d bayt%n",
+                keygen / 1e6 / ROUNDS, sign / 1e6 / ROUNDS, verify / 1e6 / ROUNDS,
+                ServerIdentity.generate().publicKey().encoded().length, TrustedServerKey.SIGNATURE_BYTES);
     }
 
     private static Result measure(KeyExchange kex) throws GeneralSecurityException {
