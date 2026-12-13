@@ -21,7 +21,7 @@ import java.util.Objects;
 public class ClientConnection implements AutoCloseable {
 
     private static final int BAGLANTI_ZAMAN_ASIMI_MS = 5000;
-    private static final int OKUMA_ZAMAN_ASIMI_MS = 15000;
+    private static final int OKUMA_ZAMAN_ASIMI_MS = 0;
 
     private final Socket soket;
     private final DataInputStream giris;
@@ -33,16 +33,13 @@ public class ClientConnection implements AutoCloseable {
     private ClientConnection(Socket soket) throws IOException {
         this.soket = Objects.requireNonNull(
                 soket,
-                "Soket bos olamaz."
-        );
+                "Soket bos olamaz.");
 
         this.giris = new DataInputStream(
-                new BufferedInputStream(soket.getInputStream())
-        );
+                new BufferedInputStream(soket.getInputStream()));
 
         this.cikis = new DataOutputStream(
-                new BufferedOutputStream(soket.getOutputStream())
-        );
+                new BufferedOutputStream(soket.getOutputStream()));
     }
 
     /**
@@ -50,26 +47,23 @@ public class ClientConnection implements AutoCloseable {
      * zaman asimi kontrollu TCP baglantisi kurar.
      */
     public static ClientConnection baglan(
-            ClientConfig config
-    ) throws IOException {
+            ClientConfig config) throws IOException {
 
         Objects.requireNonNull(
                 config,
-                "ClientConfig bos olamaz."
-        );
+                "ClientConfig bos olamaz.");
 
         Socket soket = new Socket();
 
         try {
             InetSocketAddress adres = new InetSocketAddress(
                     config.getSunucuHost(),
-                    config.getSunucuPort()
-            );
+                    config.getSunucuPort());
 
             soket.connect(
                     adres,
-                    BAGLANTI_ZAMAN_ASIMI_MS
-            );
+                    BAGLANTI_ZAMAN_ASIMI_MS);
+            soket.setKeepAlive(true);
 
             soket.setSoTimeout(OKUMA_ZAMAN_ASIMI_MS);
 
@@ -92,45 +86,37 @@ public class ClientConnection implements AutoCloseable {
      * yontemini bildiren HELLO mesajini sunucuya gonderir.
      */
     public void helloGonder(
-            ClientConfig config
-    ) throws IOException {
+            ClientConfig config) throws IOException {
 
         Objects.requireNonNull(
                 config,
-                "ClientConfig bos olamaz."
-        );
+                "ClientConfig bos olamaz.");
 
-        String anahtarYontemi =
-                config.getAnahtarYontemi() == null
-                        ? "YOK"
-                        : config.getAnahtarYontemi().name();
+        String anahtarYontemi = config.getAnahtarYontemi() == null
+                ? "YOK"
+                : config.getAnahtarYontemi().name();
 
-        String tanitimMetni =
-                "MODE=" + config.getMod().name()
-                        + ";KEX=" + anahtarYontemi;
+        String tanitimMetni = "MODE=" + config.getMod().name()
+                + ";KEX=" + anahtarYontemi;
 
         byte[] veri = tanitimMetni.getBytes(
-                StandardCharsets.UTF_8
-        );
+                StandardCharsets.UTF_8);
 
         Cerceve.yaz(
                 cikis,
                 MessageType.HELLO,
-                veri
-        );
+                veri);
     }
 
     /**
      * Hazirlanan mesaj cercevesini sunucuya gonderir.
      */
     public void cerceveGonder(
-            Cerceve.Mesaj mesaj
-    ) throws IOException {
+            Cerceve.Mesaj mesaj) throws IOException {
 
         Objects.requireNonNull(
                 mesaj,
-                "Gonderilecek mesaj bos olamaz."
-        );
+                "Gonderilecek mesaj bos olamaz.");
 
         Cerceve.yaz(cikis, mesaj);
     }
