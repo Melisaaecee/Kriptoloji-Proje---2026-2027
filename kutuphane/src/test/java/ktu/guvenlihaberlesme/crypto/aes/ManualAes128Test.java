@@ -3,10 +3,8 @@ package ktu.guvenlihaberlesme.crypto.aes;
 import static org.junit.jupiter.api.Assertions.assertArrayEquals;
 
 import java.security.SecureRandom;
-import org.junit.jupiter.api.Disabled;
 import org.junit.jupiter.api.Test;
 
-@Disabled("ManualAes128 yazılınca kaldırılacak")
 class ManualAes128Test {
 
     @Test

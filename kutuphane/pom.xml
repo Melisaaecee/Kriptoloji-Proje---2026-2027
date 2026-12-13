@@ -13,6 +13,11 @@
   <artifactId>kutuphane</artifactId>
   <name>Guvenli Haberlesme - Kutuphane</name>
 
+  <properties>
+    <!-- exec:java varsayilan olarak olcum programini calistirir; -Dexec.mainClass=... ile degistirilebilir. -->
+    <exec.mainClass>ktu.guvenlihaberlesme.crypto.kex.KexBenchmark</exec.mainClass>
+  </properties>
+
   <dependencies>
     <dependency>
       <groupId>org.bouncycastle</groupId>
@@ -29,9 +34,6 @@
       <plugin>
         <groupId>org.codehaus.mojo</groupId>
         <artifactId>exec-maven-plugin</artifactId>
-        <configuration>
-          <mainClass>ktu.guvenlihaberlesme.crypto.kex.KexBenchmark</mainClass>
-        </configuration>
       </plugin>
     </plugins>
   </build>
