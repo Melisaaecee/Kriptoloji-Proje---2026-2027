@@ -1,5 +1,6 @@
 package ktu.guvenlihaberlesme.server.routing;
 
+import java.io.IOException;
 import java.security.GeneralSecurityException;
 import ktu.guvenlihaberlesme.protocol.MessageType;
 
@@ -9,6 +10,6 @@ public interface Alici {
     /** Mod ve (güvenliyse) anahtar hazır mı? Hazır değilse mesaj iletilmez. */
     boolean hazirMi();
 
-    /** Düz veriyi bu alıcının kendi kanalıyla şifreleyip gönderir. */
-    void gonderDuz(MessageType tip, byte[] duzVeri) throws GeneralSecurityException;
+    /** Düz veriyi bu alıcının kendi kanalıyla şifreleyip gönderir. Yazma başarısız olursa IOException fırlatır. */
+    void gonderDuz(MessageType tip, byte[] duzVeri) throws GeneralSecurityException, IOException;
 }

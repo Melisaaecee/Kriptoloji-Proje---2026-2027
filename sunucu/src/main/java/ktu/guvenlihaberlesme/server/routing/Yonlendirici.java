@@ -1,5 +1,6 @@
 package ktu.guvenlihaberlesme.server.routing;
 
+import java.io.IOException;
 import java.security.GeneralSecurityException;
 import ktu.guvenlihaberlesme.protocol.MessageType;
 
@@ -11,14 +12,19 @@ public final class Yonlendirici {
 
     public static final int KAPASITE = 2;
 
+    /** Bir yuvaya yerleşen istemcinin kimliği ve karşı yuvanın kimliği (karşıda kimse olmasa da belli). */
+    public record Atama(String kimlik, String karsiKimlik) {
+    }
+
     private final Alici[] yuvalar = new Alici[KAPASITE];
 
-    /** İlk boş yuvaya yerleştirir ve "istemci-1" / "istemci-2" kimliğini döndürür. Dolu ise null. */
-    public synchronized String kaydet(Alici alici) {
+    /** İlk boş yuvaya yerleştirir. Dolu ise null. */
+    public synchronized Atama kaydet(Alici alici) {
         for (int i = 0; i < KAPASITE; i++) {
             if (yuvalar[i] == null) {
                 yuvalar[i] = alici;
-                return "istemci-" + (i + 1);
+                // Karşı yuva: iki yuvalı düzende diğeri (0 <-> 1).
+                return new Atama(kimlik(i), kimlik(KAPASITE - 1 - i));
             }
         }
         return null;
@@ -33,28 +39,50 @@ public final class Yonlendirici {
         }
     }
 
-    /** Düz veriyi karşıdaki istemciye iletir. İletildiyse true. */
-    public boolean digerineIlet(Alici gonderen, MessageType tip, byte[] duzVeri) {
-        Alici diger = digeri(gonderen);
-        if (diger == null || !diger.hazirMi()) {
-            return false;
+    /** Göndericinin karşısındaki istemci. Gönderici kayıtlı değilse ya da karşıda kimse yoksa null. */
+    public synchronized Alici karsisi(Alici gonderen) {
+        if (!kayitliMi(gonderen)) {
+            return null;
         }
-        try {
-            diger.gonderDuz(tip, duzVeri);
-            return true;
-        } catch (GeneralSecurityException e) {
-            // Alıcıdaki şifreleme hatası göndericiyi etkilemez.
-            System.out.println("[!] Alıcıya şifrelenemedi: " + e.getMessage());
-            return false;
-        }
-    }
-
-    private synchronized Alici digeri(Alici gonderen) {
         for (Alici alici : yuvalar) {
             if (alici != null && alici != gonderen) {
                 return alici;
             }
         }
         return null;
+    }
+
+    /** Düz veriyi hedef alıcıya iletir. Hedef yok, hazır değil ya da yazma başarısızsa false. */
+    public boolean ilet(Alici hedef, MessageType tip, byte[] duzVeri) {
+        if (hedef == null || !hedef.hazirMi()) {
+            return false;
+        }
+        try {
+            hedef.gonderDuz(tip, duzVeri);
+            return true;
+        } catch (GeneralSecurityException | IOException e) {
+            // Alıcıdaki hata göndericiyi etkilemez; gönderen false ile haberdar olur.
+            System.out.println("[!] Alıcıya iletilemedi: " + e.getMessage());
+            return false;
+        }
+    }
+
+    /** Düz veriyi göndericinin karşısındaki istemciye iletir. */
+    public boolean digerineIlet(Alici gonderen, MessageType tip, byte[] duzVeri) {
+        return ilet(karsisi(gonderen), tip, duzVeri);
+    }
+
+    private static String kimlik(int yuva) {
+        return "istemci-" + (yuva + 1);
+    }
+
+    /** Sadece synchronized metotlardan çağrılır. */
+    private boolean kayitliMi(Alici alici) {
+        for (Alici kayitli : yuvalar) {
+            if (kayitli == alici) {
+                return true;
+            }
+        }
+        return false;
     }
 }
