@@ -21,7 +21,11 @@ import ktu.guvenlihaberlesme.crypto.kex.KeyExchange;
 import ktu.guvenlihaberlesme.protocol.Cerceve;
 import ktu.guvenlihaberlesme.protocol.MessageType;
 
-/** Geçici test istemcisi. Argümanlar: g|d (güvenli|güvensiz) ve yöntem sırası (0-3). */
+/**
+ * Geçici test istemcisi (sunucuyu denemek için, gerçek istemci yerine geçmez).
+ * Argümanlar: g|d (güvenli|güvensiz) ve yöntem sırası (0-3). Örnek: g 0
+ * Komutlar: düz metin gönderir, /dosya <yol> dosya gönderir, /cik bağlantıyı kapatır.
+ */
 public class TestIstemci {
 
     static final int PARCA = 4096;
@@ -37,7 +41,8 @@ public class TestIstemci {
 
         String hello = guvenli ? "MODE=GUVENLI;KEX=" + yontem.name() : "MODE=GUVENSIZ;KEX=YOK";
         Cerceve.yaz(out, MessageType.HELLO, hello.getBytes(StandardCharsets.UTF_8));
-        bekle(in, MessageType.SERVER_HELLO);
+        Cerceve.Mesaj sh = bekle(in, MessageType.SERVER_HELLO);
+        System.out.println("Sunucu: " + new String(sh.veri(), StandardCharsets.UTF_8));
 
         byte[] anahtar = null;
         if (guvenli) {
@@ -52,11 +57,15 @@ public class TestIstemci {
 
         new Thread(() -> dinle(in, aes, k)).start();
 
-        System.out.println("Metin yaz ya da: /dosya <yol>");
+        System.out.println("Metin yaz, /dosya <yol> ile dosya gönder, /cik ile çık.");
         Scanner sc = new Scanner(System.in);
         while (true) {
             String satir = sc.nextLine();
-            if (satir.startsWith("/dosya ")) {
+            if (satir.equals("/cik")) {
+                Cerceve.yaz(out, MessageType.DISCONNECT, new byte[0]);
+                s.close();
+                return;
+            } else if (satir.startsWith("/dosya ")) {
                 dosyaGonder(out, aes, k, Path.of(satir.substring(7).trim()));
             } else {
                 gonder(out, aes, k, MessageType.TEXT_MSG, satir.getBytes(StandardCharsets.UTF_8));

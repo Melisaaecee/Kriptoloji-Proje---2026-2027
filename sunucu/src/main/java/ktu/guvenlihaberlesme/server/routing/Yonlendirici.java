@@ -1,37 +1,60 @@
 package ktu.guvenlihaberlesme.server.routing;
 
 import java.security.GeneralSecurityException;
-import java.util.Set;
-import java.util.concurrent.ConcurrentHashMap;
 import ktu.guvenlihaberlesme.protocol.MessageType;
 
-/** Bağlı alıcıları tutar ve bir mesajı göndericiden başka hazır alıcılara iletir. */
+/**
+ * İki yuvalı yönlendirici: en fazla iki istemci kabul eder ve ikisini birbirine eşler.
+ * Bir mesaj her zaman göndericinin karşısındaki istemciye gider.
+ */
 public final class Yonlendirici {
 
-    private final Set<Alici> aliciler = ConcurrentHashMap.newKeySet();
+    public static final int KAPASITE = 2;
 
-    public void ekle(Alici alici) {
-        aliciler.add(alici);
-    }
+    private final Alici[] yuvalar = new Alici[KAPASITE];
 
-    public void cikar(Alici alici) {
-        aliciler.remove(alici);
-    }
-
-    /** En az bir alıcıya iletildiyse true. Bir alıcıdaki hata diğerlerini ve göndericiyi etkilemez. */
-    public boolean digerlerineIlet(Alici gonderen, MessageType tip, byte[] duzVeri) {
-        boolean iletildi = false;
-        for (Alici alici : aliciler) {
-            if (alici == gonderen || !alici.hazirMi()) {
-                continue;
-            }
-            try {
-                alici.gonderDuz(tip, duzVeri);
-                iletildi = true;
-            } catch (GeneralSecurityException e) {
-                System.out.println("[!] Alıcıya şifrelenemedi: " + e.getMessage());
+    /** İlk boş yuvaya yerleştirir ve "istemci-1" / "istemci-2" kimliğini döndürür. Dolu ise null. */
+    public synchronized String kaydet(Alici alici) {
+        for (int i = 0; i < KAPASITE; i++) {
+            if (yuvalar[i] == null) {
+                yuvalar[i] = alici;
+                return "istemci-" + (i + 1);
             }
         }
-        return iletildi;
+        return null;
+    }
+
+    /** Alıcının yuvasını boşaltır. Kayıtlı değilse bir şey yapmaz. */
+    public synchronized void cikar(Alici alici) {
+        for (int i = 0; i < KAPASITE; i++) {
+            if (yuvalar[i] == alici) {
+                yuvalar[i] = null;
+            }
+        }
+    }
+
+    /** Düz veriyi karşıdaki istemciye iletir. İletildiyse true. */
+    public boolean digerineIlet(Alici gonderen, MessageType tip, byte[] duzVeri) {
+        Alici diger = digeri(gonderen);
+        if (diger == null || !diger.hazirMi()) {
+            return false;
+        }
+        try {
+            diger.gonderDuz(tip, duzVeri);
+            return true;
+        } catch (GeneralSecurityException e) {
+            // Alıcıdaki şifreleme hatası göndericiyi etkilemez.
+            System.out.println("[!] Alıcıya şifrelenemedi: " + e.getMessage());
+            return false;
+        }
+    }
+
+    private synchronized Alici digeri(Alici gonderen) {
+        for (Alici alici : yuvalar) {
+            if (alici != null && alici != gonderen) {
+                return alici;
+            }
+        }
+        return null;
     }
 }
