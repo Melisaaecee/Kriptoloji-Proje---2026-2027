@@ -14,6 +14,11 @@
   <name>Guvenli Haberlesme - Sunucu</name>
   <packaging>jar</packaging>
 
+  <properties>
+    <!-- Varsayılan çalışan sınıf; komut satırında -Dexec.mainClass=... ile değiştirilebilir. -->
+    <exec.mainClass>ktu.guvenlihaberlesme.server.Sunucu</exec.mainClass>
+  </properties>
+
   <dependencies>
     <dependency>
       <groupId>ktu.guvenlihaberlesme</groupId>
@@ -25,32 +30,4 @@
       <artifactId>bcprov-jdk18on</artifactId>
     </dependency>
   </dependencies>
-
-
-<build>
-    <plugins>
-        <plugin>
-            <groupId>org.codehaus.mojo</groupId>
-            <artifactId>exec-maven-plugin</artifactId>
-            <version>3.6.4</version>
-
-            <configuration>
-                <mainClass>ktu.guvenlihaberlesme.server.Sunucu</mainClass>
-            </configuration>
-
-            <executions>
-                <execution>
-                    <id>test-client</id>
-                    <goals>
-                        <goal>java</goal>
-                    </goals>
-                    <configuration>
-                        <mainClass>ktu.guvenlihaberlesme.server.TestIstemci</mainClass>
-                    </configuration>
-                </execution>
-            </executions>
-        </plugin>
-    </plugins>
-</build>
-
 </project>
