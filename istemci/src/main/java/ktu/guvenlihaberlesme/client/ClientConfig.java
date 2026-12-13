@@ -8,11 +8,6 @@ import java.util.Map;
 import java.util.Scanner;
 import java.util.Set;
 
-/**
- * İstemcinin çalışma ayarlarını tutar ve doğrular.
- * Sunucu adresi, port, çalışma modu, anahtar kurulum yöntemi ve
- * kaynak/hedef istemci kimliklerini içerir.
- */
 public class ClientConfig {
 
     public enum Mod {
@@ -23,6 +18,7 @@ public class ClientConfig {
             if (deger == null || deger.isBlank()) {
                 throw new IllegalArgumentException("Mod boş olamaz.");
             }
+
             return switch (deger.trim().toUpperCase(Locale.ROOT)) {
                 case "GUVENSIZ", "UNSAFE", "1" -> GUVENSIZ;
                 case "GUVENLI", "SAFE", "2" -> GUVENLI;
@@ -33,31 +29,17 @@ public class ClientConfig {
 
     private static final String VARSAYILAN_HOST = "127.0.0.1";
     private static final int VARSAYILAN_PORT = 5000;
-    private static final String VARSAYILAN_KIMLIK = "istemci-1";
-    private static final String VARSAYILAN_HEDEF = "istemci-2";
 
     private static final Set<String> GECERLI_ARGUMANLAR = Set.of(
-            "--host", "--port", "--mode", "--kex", "--id", "--target"
+            "--host", "--port", "--mode", "--kex"
     );
 
     private final String sunucuHost;
     private final int sunucuPort;
     private final Mod mod;
     private final KexMethod anahtarYontemi;
-    private final String istemciKimligi;
-    private final String hedefKimligi;
 
-    /**
-     * Yapılandırma nesnesini oluşturur ve gelen değerleri doğrular.
-     */
-    public ClientConfig(
-            String sunucuHost,
-            int sunucuPort,
-            Mod mod,
-            KexMethod anahtarYontemi,
-            String istemciKimligi,
-            String hedefKimligi
-    ) {
+    public ClientConfig(String sunucuHost, int sunucuPort, Mod mod, KexMethod anahtarYontemi) {
         if (sunucuHost == null || sunucuHost.isBlank()) {
             throw new IllegalArgumentException("Sunucu adresi boş olamaz.");
         }
@@ -78,21 +60,9 @@ public class ClientConfig {
         this.sunucuPort = sunucuPort;
         this.mod = mod;
         this.anahtarYontemi = anahtarYontemi;
-        this.istemciKimligi = bosSaVarsayilan(istemciKimligi, VARSAYILAN_KIMLIK);
-        this.hedefKimligi = bosSaVarsayilan(hedefKimligi, VARSAYILAN_HEDEF);
-
-        if (this.istemciKimligi.equals(this.hedefKimligi)) {
-            throw new IllegalArgumentException("İstemci ve hedef kimliği aynı olamaz.");
-        }
     }
 
-    /**
-     * Komut satırı argümanlarını okur, eksik kalan alanları konsoldan tamamlar.
-     */
-    public static ClientConfig argumanlardanVeyaKonsoldanOlustur(
-            String[] args,
-            Scanner scanner
-    ) {
+    public static ClientConfig argumanlardanVeyaKonsoldanOlustur(String[] args, Scanner scanner) {
         if (scanner == null) {
             throw new IllegalArgumentException("Scanner nesnesi boş olamaz.");
         }
@@ -112,6 +82,7 @@ public class ClientConfig {
                 : Mod.parse(varsayilanliOku(scanner, "Mod (1: GUVENSIZ, 2: GUVENLI)", "1"));
 
         KexMethod kex = null;
+
         if (mod == Mod.GUVENLI) {
             kex = argMap.containsKey("--kex")
                     ? kexParse(argMap.get("--kex"))
@@ -124,27 +95,15 @@ public class ClientConfig {
             throw new IllegalArgumentException("GÜVENSİZ modda --kex parametresi kullanılamaz.");
         }
 
-        String kimlik = argMap.containsKey("--id")
-                ? argMap.get("--id")
-                : varsayilanliOku(scanner, "Bu istemcinin kimliği", VARSAYILAN_KIMLIK);
-
-        String hedef = argMap.containsKey("--target")
-                ? argMap.get("--target")
-                : varsayilanliOku(scanner, "Hedef istemcinin kimliği", VARSAYILAN_HEDEF);
-
-        return new ClientConfig(host, port, mod, kex, kimlik, hedef);
+        return new ClientConfig(host, port, mod, kex);
     }
 
-    /**
-     * Kullanıcı girdisini {@link KexMethod} değerine dönüştürür.
-     */
     public static KexMethod kexParse(String deger) {
         if (deger == null || deger.isBlank()) {
             throw new IllegalArgumentException("Anahtar yöntemi boş olamaz.");
         }
 
-        String norm = deger.trim()
-                .toUpperCase(Locale.ROOT)
+        String norm = deger.trim().toUpperCase(Locale.ROOT)
                 .replace("-", "")
                 .replace("_", "");
 
@@ -163,6 +122,7 @@ public class ClientConfig {
         }
 
         Map<String, String> map = new HashMap<>();
+
         for (int i = 0; i < args.length; i++) {
             String anahtar = args[i];
 
@@ -181,6 +141,7 @@ public class ClientConfig {
 
             map.put(anahtar, args[++i]);
         }
+
         return map;
     }
 
@@ -197,12 +158,9 @@ public class ClientConfig {
         if (!scanner.hasNextLine()) {
             return varsayilan;
         }
+
         String giris = scanner.nextLine().trim();
         return giris.isEmpty() ? varsayilan : giris;
-    }
-
-    private static String bosSaVarsayilan(String deger, String varsayilan) {
-        return (deger == null || deger.isBlank()) ? varsayilan : deger.trim();
     }
 
     public String getSunucuHost() {
@@ -219,13 +177,5 @@ public class ClientConfig {
 
     public KexMethod getAnahtarYontemi() {
         return anahtarYontemi;
-    }
-
-    public String getIstemciKimligi() {
-        return istemciKimligi;
-    }
-
-    public String getHedefKimligi() {
-        return hedefKimligi;
     }
 }
