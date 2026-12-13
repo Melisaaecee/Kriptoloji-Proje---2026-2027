@@ -35,6 +35,7 @@ public final class Oturum implements Runnable, Alici {
 
     private volatile Kanal kanal;     // güvensizde HELLO ile, güvenlide anahtar kurulunca dolar
     private AnahtarKurulumu kurulum;  // sadece güvenli modda, anahtar değişimi sürerken
+    private String kimlik;            // sunucunun atadığı "istemci-1" / "istemci-2"
     private boolean bitti;            // istemci DISCONNECT gönderdi
 
     public Oturum(int id, Socket socket, Yonlendirici yonlendirici,
@@ -52,6 +53,35 @@ public final class Oturum implements Runnable, Alici {
         return id;
     }
 
+    /** Yönlendirici kimliği atadıktan sonra, thread başlamadan önce çağrılır. */
+    public void kimlikAta(String kimlik) {
+        this.kimlik = kimlik;
+    }
+
+    /**
+     * Sunucu doluysa: istemciye ERROR gönderir, istemcinin kapanmasını kısa süre bekleyip
+     * bağlantıyı kapatır. Bekleme sunucu döngüsünü tutmasın diye ayrı thread'de çağrılmalı.
+     * (Hemen kapatsaydık, okunmamış HELLO yüzünden bağlantı sıfırlanıp ERROR kaybolabilirdi.)
+     */
+    public void reddet(String sebep) {
+        System.out.println("[!] Bağlantı " + id + " reddedildi: " + sebep);
+        hataGonder(sebep);
+        try {
+            socket.shutdownOutput();
+            socket.setSoTimeout(2000);
+            while (in.read() != -1) {
+                // istemcinin kapanmasını (ya da gönderdiklerini) boşalt
+            }
+        } catch (IOException ignored) {
+            // zaman aşımı ya da istemci zaten kapattı
+        } finally {
+            try {
+                socket.close();
+            } catch (IOException ignored) {
+            }
+        }
+    }
+
     @Override
     public boolean hazirMi() {
         return kanal != null;
@@ -66,7 +96,7 @@ public final class Oturum implements Runnable, Alici {
         try {
             Cerceve.yaz(out, tip, veri);
         } catch (IOException e) {
-            System.out.println("[" + id + "] gönderilemedi: " + e.getMessage());
+            System.out.println("[" + etiket() + "] gönderilemedi: " + e.getMessage());
         }
     }
 
@@ -74,9 +104,14 @@ public final class Oturum implements Runnable, Alici {
         gonder(MessageType.ERROR, mesaj.getBytes(StandardCharsets.UTF_8));
     }
 
+    /** Log satırlarında kullanılan ad. */
+    private String etiket() {
+        return kimlik != null ? kimlik : String.valueOf(id);
+    }
+
     @Override
     public void run() {
-        System.out.println("[+] İstemci " + id + " bağlandı: " + socket.getRemoteSocketAddress());
+        System.out.println("[+] " + etiket() + " bağlandı: " + socket.getRemoteSocketAddress());
         try {
             while (!bitti) {
                 isle(Cerceve.oku(in));
@@ -84,13 +119,13 @@ public final class Oturum implements Runnable, Alici {
         } catch (IOException e) {
             // bağlantı koptu
         } catch (ProtokolHatasi e) {
-            System.out.println("[" + id + "] protokol hatası: " + e.getMessage());
+            System.out.println("[" + etiket() + "] protokol hatası: " + e.getMessage());
             hataGonder(e.getMessage());
         } catch (GeneralSecurityException e) {
-            System.out.println("[" + id + "] güvenlik hatası: " + e);
+            System.out.println("[" + etiket() + "] güvenlik hatası: " + e);
             hataGonder("Güvenlik hatası");
         } catch (RuntimeException e) {
-            System.out.println("[" + id + "] hata: " + e);
+            System.out.println("[" + etiket() + "] hata: " + e);
         } finally {
             yonlendirici.cikar(this);
             dosyaAlici.close();
@@ -98,7 +133,7 @@ public final class Oturum implements Runnable, Alici {
                 socket.close();
             } catch (IOException ignored) {
             }
-            System.out.println("[-] İstemci " + id + " ayrıldı");
+            System.out.println("[-] " + etiket() + " ayrıldı");
         }
     }
 
@@ -131,10 +166,11 @@ public final class Oturum implements Runnable, Alici {
             throw new ProtokolHatasi("HELLO tekrar gönderilemez");
         }
         HelloMesaji hello = HelloMesaji.coz(veri);
-        System.out.println("[" + id + "] HELLO: mod=" + (hello.guvenli() ? "güvenli (" + hello.yontem() + ")" : "güvensiz"));
+        System.out.println("[" + etiket() + "] HELLO: mod="
+                + (hello.guvenli() ? "güvenli (" + hello.yontem() + ")" : "güvensiz"));
 
         // İstemci önce SERVER_HELLO bekliyor, KEX_INIT'ten önce gönderilmeli.
-        gonder(MessageType.SERVER_HELLO, ("SERVER=OK;ID=" + id).getBytes(StandardCharsets.UTF_8));
+        gonder(MessageType.SERVER_HELLO, ("SERVER=OK;ID=" + kimlik).getBytes(StandardCharsets.UTF_8));
         if (!hello.guvenli()) {
             kanal = Kanal.duz();
             return;
@@ -149,8 +185,8 @@ public final class Oturum implements Runnable, Alici {
         }
         AnahtarKurulumu.Sonuc sonuc = kurulum.tamamla(istemciMesaji);
         AnahtarKurulumu.Olcum o = sonuc.olcum();
-        System.out.printf("[%d] %s: üretim %.2f ms (%d bayt), tamamlama %.2f ms (%d bayt)%n",
-                id, o.yontem(), o.uretimMs(), o.sunucuMesajiBayt(),
+        System.out.printf("[%s] %s: üretim %.2f ms (%d bayt), tamamlama %.2f ms (%d bayt)%n",
+                etiket(), o.yontem(), o.uretimMs(), o.sunucuMesajiBayt(),
                 o.tamamlamaMs(), o.istemciMesajiBayt());
         kurulum = null;
         gonder(MessageType.ACK, new byte[0]);             // önce ACK...
@@ -158,28 +194,34 @@ public final class Oturum implements Runnable, Alici {
     }
 
     private void metin(byte[] duz) {
-        System.out.println("[" + id + "] metin: " + new String(duz, StandardCharsets.UTF_8));
-        if (!yonlendirici.digerlerineIlet(this, MessageType.TEXT_MSG, duz)) {
-            System.out.println("[!] Hazır başka istemci yok, mesaj iletilemedi.");
+        System.out.println("[" + etiket() + "] metin: " + new String(duz, StandardCharsets.UTF_8));
+        if (!yonlendirici.digerineIlet(this, MessageType.TEXT_MSG, duz)) {
+            karsiYokBildir();
         }
     }
 
     private void dosyaBasla(byte[] adBaytlari) throws IOException {
         String ad = dosyaAlici.basla(adBaytlari);
-        System.out.println("[" + id + "] dosya geliyor: " + ad);
-        if (!yonlendirici.digerlerineIlet(this, MessageType.FILE_META, ad.getBytes(StandardCharsets.UTF_8))) {
-            System.out.println("[!] Hazır başka istemci yok, dosya sadece sunucuya kaydedilecek.");
+        System.out.println("[" + etiket() + "] dosya geliyor: " + ad);
+        if (!yonlendirici.digerineIlet(this, MessageType.FILE_META, ad.getBytes(StandardCharsets.UTF_8))) {
+            karsiYokBildir();
+            System.out.println("[" + etiket() + "] dosya sadece sunucuya kaydedilecek.");
         }
     }
 
     private void dosyaParca(byte[] parca) throws IOException {
         dosyaAlici.yaz(parca);
-        yonlendirici.digerlerineIlet(this, MessageType.FILE_CHUNK, parca);
+        yonlendirici.digerineIlet(this, MessageType.FILE_CHUNK, parca);
     }
 
     private void dosyaBitir() throws IOException {
         DosyaAlici.Kayit kayit = dosyaAlici.bitir();
-        System.out.println("[" + id + "] dosya kaydedildi: " + kayit.yol() + " (" + kayit.boyut() + " bayt)");
-        yonlendirici.digerlerineIlet(this, MessageType.FILE_END, new byte[0]);
+        System.out.println("[" + etiket() + "] dosya kaydedildi: " + kayit.yol() + " (" + kayit.boyut() + " bayt)");
+        yonlendirici.digerineIlet(this, MessageType.FILE_END, new byte[0]);
+    }
+
+    private void karsiYokBildir() {
+        System.out.println("[!] Karsi istemci bağli değil ya da hazir değil.");
+        hataGonder("Karşi istemci bağli değil ya da hazir değil");
     }
 }

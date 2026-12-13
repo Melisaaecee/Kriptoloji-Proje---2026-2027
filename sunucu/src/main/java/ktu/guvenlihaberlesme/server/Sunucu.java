@@ -20,11 +20,18 @@ public class Sunucu {
         MesajSifreleyici sifreleyici = new AesCbc(new JdkAes128());
 
         try (ServerSocket ss = new ServerSocket(PORT)) {
-            System.out.println("Sunucu " + PORT + " portunda dinliyor...");
+            System.out.println("Sunucu " + PORT + " portunda dinliyor (en fazla "
+                    + Yonlendirici.KAPASITE + " istemci)...");
             int sayac = 1;
             while (true) {
                 Oturum oturum = new Oturum(sayac++, ss.accept(), yonlendirici, sifreleyici, KAYIT_KLASORU);
-                yonlendirici.ekle(oturum);
+                String kimlik = yonlendirici.kaydet(oturum);
+                if (kimlik == null) {
+                    new Thread(() -> oturum.reddet(
+                            "Sunucu dolu: en fazla " + Yonlendirici.KAPASITE + " istemci kabul edilir")).start();
+                    continue;
+                }
+                oturum.kimlikAta(kimlik);
                 new Thread(oturum, "oturum-" + oturum.id()).start();
             }
         }

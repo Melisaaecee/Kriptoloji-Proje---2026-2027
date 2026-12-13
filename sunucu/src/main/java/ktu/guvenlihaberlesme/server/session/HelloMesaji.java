@@ -6,7 +6,10 @@ import java.util.Locale;
 import java.util.Map;
 import ktu.guvenlihaberlesme.crypto.kex.KexMethod;
 
-/** HELLO verisi: "MODE=GUVENLI;KEX=RSA_2048" ya da "MODE=GUVENSIZ;KEX=YOK". */
+/**
+ * HELLO verisi: "MODE=GUVENLI;KEX=RSA_2048" ya da "MODE=GUVENSIZ;KEX=YOK".
+ * Başka alanlar (örneğin ID, TARGET) gelirse yok sayılır.
+ */
 record HelloMesaji(boolean guvenli, KexMethod yontem) {
 
     static HelloMesaji coz(byte[] veri) throws ProtokolHatasi {
