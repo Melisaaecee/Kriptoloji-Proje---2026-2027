@@ -3,497 +3,263 @@ package ktu.guvenlihaberlesme.client;
 
 import ktu.guvenlihaberlesme.crypto.aes.AesCbc;
 import ktu.guvenlihaberlesme.crypto.aes.JdkAes128;
-import ktu.guvenlihaberlesme.crypto.aes.MesajSifreleyici;
 import ktu.guvenlihaberlesme.crypto.kex.KeyExchange;
 import ktu.guvenlihaberlesme.protocol.Cerceve;
 import ktu.guvenlihaberlesme.protocol.MessageType;
-
 import javax.crypto.SecretKey;
+import java.io.BufferedInputStream;
+import java.io.BufferedOutputStream;
 import java.io.IOException;
-import java.io.InputStream;
-import java.io.OutputStream;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
-import java.nio.file.StandardOpenOption;
 import java.security.GeneralSecurityException;
 import java.util.Arrays;
-import java.util.HashMap;
-import java.util.Locale;
-import java.util.Map;
 import java.util.Scanner;
 
-public class Istemci {
+public final class Istemci {
 
-    private static final int DOSYA_PARCA_BOYUTU = 4096;
-    private static final Path GELEN_DOSYA_KLASORU = Path.of("alinan");
+    private static final int DOSYA_PARCA_BOYUTU = 64 * 1024;
 
-    private record IstemciAtamasi(String kimlik, String hedefKimligi) {}
+    private final ClientConnection baglanti;
+    private final AesCbc sifreleyici;
+    private final byte[] aesAnahtari;
+    private final String kimlik;
+    private final String hedefKimlik;
+
+    private volatile boolean calisiyor = true;
+    private BufferedOutputStream alinanDosya;
+
+    private Istemci(ClientConnection baglanti, AesCbc sifreleyici, SecretKey aesAnahtari, String kimlik, String hedefKimlik) {
+        this.baglanti = baglanti;
+        this.sifreleyici = sifreleyici;
+        this.aesAnahtari = aesAnahtari == null ? null : aesAnahtari.getEncoded();
+        this.kimlik = kimlik;
+        this.hedefKimlik = hedefKimlik;
+    }
 
     public static void main(String[] args) {
         try (Scanner scanner = new Scanner(System.in)) {
             ClientConfig config = ClientConfig.argumanlardanVeyaKonsoldanOlustur(args, scanner);
-            ayarlariYazdir(config);
-
-            KeyExchange keyExchange = config.getAnahtarYontemi() == null
-                    ? null
-                    : config.getAnahtarYontemi().create();
-
-            if (keyExchange != null) {
-                System.out.println("\nKEX yöntemi: " + keyExchange.name());
-            }
 
             try (ClientConnection baglanti = ClientConnection.baglan(config)) {
-                System.out.println("\nSunucuya bağlantı kuruldu.");
+                System.out.println("[+] Sunucuya bağlanıldı.");
 
                 baglanti.helloGonder(config);
-                System.out.println("HELLO mesajı gönderildi.");
+                String[] atama = sunucuBilgisiniOku(baglanti);
 
-                Cerceve.Mesaj yanit = baglanti.cerceveOku();
-                IstemciAtamasi atama = yanitiKontrolEt(yanit);
+                System.out.println("[+] İstemci: " + atama[0] + " | Hedef: " + atama[1]);
 
-                System.out.println("\nSunucudan alınan istemci kimliği: " + atama.kimlik());
-                System.out.println("Hedef istemci: " + atama.hedefKimligi());
+                SecretKey aesAnahtari = null;
 
-                SecretKey anahtar = null;
-                if (keyExchange != null) {
-                    anahtar = anahtarDegisiminiBaslat(baglanti, keyExchange);
+                if (config.getMod() == ClientConfig.Mod.GUVENLI) {
+                    KeyExchange keyExchange = config.getAnahtarYontemi().create();
+                    GuvenliOturumKurucu kurucu = new GuvenliOturumKurucu();
+                    aesAnahtari = kurucu.anahtarKur(baglanti, config, atama[0], atama[1], keyExchange);
                 }
 
-                final SecretKey oturumAnahtari = anahtar;
-                if (oturumAnahtari != null) {
-                    System.out.println("\nAES oturum anahtarı başarıyla oluşturuldu.");
-                }
-
-                MesajSifreleyici sifreleyici = new AesCbc(new JdkAes128());
-
-                System.out.println("\nMesajlaşma başlatıldı.");
-                System.out.println("Metin göndermek için mesajını yaz.");
-                System.out.println("PDF göndermek için: /dosya dosya_yolu.pdf");
-                System.out.println("Çıkmak için: /cikis");
-
-                Thread dinleyici = new Thread(
-                        () -> gelenMesajlariDinle(baglanti, config, oturumAnahtari, sifreleyici),
-                        "Mesaj-Dinleyici"
-                );
-
-                dinleyici.setDaemon(true);
-                dinleyici.start();
-
-                mesajGonderDongusu(scanner, baglanti, config, oturumAnahtari, sifreleyici);
+                Istemci istemci = new Istemci(baglanti, new AesCbc(new JdkAes128()), aesAnahtari, atama[0], atama[1]);
+                istemci.mesajDinlemeyiBaslat();
+                istemci.konsolDongusu(scanner);
+                istemci.kapat();
             }
-
-        } catch (IllegalArgumentException e) {
-            System.err.println("Yapılandırma hatası: " + e.getMessage());
-        } catch (IOException e) {
-            System.err.println("Bağlantı veya iletişim hatası: " + e.getMessage());
-        } catch (GeneralSecurityException e) {
-            System.err.println("Kriptografik işlem hatası: " + e.getMessage());
         } catch (Exception e) {
-            System.err.println("Beklenmeyen hata: " + e.getMessage());
+            System.err.println("[!] İstemci hatası: " + e.getMessage());
         }
     }
 
-    private static void ayarlariYazdir(ClientConfig config) {
-        System.out.println("\n================================");
-        System.out.println(" Güvenli Haberleşme İstemcisi");
-        System.out.println("================================");
-        System.out.println("Sunucu: " + config.getSunucuHost() + ":" + config.getSunucuPort());
-        System.out.println("Çalışma modu: " + config.getMod());
-
-        if (config.getAnahtarYontemi() != null) {
-            System.out.println("Anahtar yöntemi: " + config.getAnahtarYontemi());
-        }
-    }
-
-    private static IstemciAtamasi yanitiKontrolEt(Cerceve.Mesaj yanit) throws IOException {
-        System.out.println("\n--- Sunucu Yanıtı ---");
-        System.out.println("Mesaj türü: " + yanit.tip());
-
-        String veri = new String(yanit.veri(), StandardCharsets.UTF_8);
-
-        if (yanit.tip() == MessageType.ERROR) {
-            throw new IOException("Sunucu bağlantıyı reddetti: " + veri);
-        }
-
-        if (yanit.tip() != MessageType.SERVER_HELLO) {
-            throw new IOException("SERVER_HELLO bekleniyordu ancak " + yanit.tip() + " alındı.");
-        }
-
-        Map<String, String> alanlar = new HashMap<>();
-
-        for (String parca : veri.split(";")) {
-            int ayirac = parca.indexOf('=');
-            if (ayirac > 0) {
-                String anahtar = parca.substring(0, ayirac).trim().toUpperCase(Locale.ROOT);
-                String deger = parca.substring(ayirac + 1).trim();
-                alanlar.put(anahtar, deger);
-            }
-        }
-
-        if (!"OK".equalsIgnoreCase(alanlar.get("SERVER"))) {
-            throw new IOException("Sunucu yanıtı geçersiz: " + veri);
-        }
-
-        String kimlik = alanlar.get("ID");
-        if (kimlik == null || kimlik.isBlank()) {
-            throw new IOException("Sunucu istemci kimliği göndermedi.");
-        }
-
-        kimlik = kimligiDuzenle(kimlik);
-
-        String hedef = alanlar.get("TARGET");
-        hedef = (hedef == null || hedef.isBlank())
-                ? "Henüz sunucu tarafından atanmadı"
-                : kimligiDuzenle(hedef);
-
-        if (!hedef.equals("Henüz sunucu tarafından atanmadı") && kimlik.equals(hedef)) {
-            throw new IOException("İstemci ve hedef kimlikleri aynı olamaz.");
-        }
-
-        System.out.println("Sunucu tanıtımı alındı.");
-        System.out.println("Yanıt: " + veri);
-
-        return new IstemciAtamasi(kimlik, hedef);
-    }
-
-    private static String kimligiDuzenle(String kimlik) {
-        String deger = kimlik.trim();
-        return deger.matches("\\d+") ? "istemci-" + deger : deger;
-    }
-
-    private static SecretKey anahtarDegisiminiBaslat(
-            ClientConnection baglanti,
-            KeyExchange keyExchange
-    ) throws IOException, GeneralSecurityException {
-        System.out.println("\nAnahtar değişimi başlatılıyor...");
-
-        Cerceve.Mesaj mesaj = baglanti.cerceveOku();
+    private static String[] sunucuBilgisiniOku(ClientConnection baglanti) throws IOException {
+        Cerceve.Mesaj mesaj = baglanti.mesajOku();
 
         if (mesaj.tip() == MessageType.ERROR) {
             throw new IOException(new String(mesaj.veri(), StandardCharsets.UTF_8));
         }
-
-        if (mesaj.tip() != MessageType.KEX_INIT) {
-            throw new IOException("KEX_INIT bekleniyordu ancak " + mesaj.tip() + " alındı.");
+        if (mesaj.tip() != MessageType.SERVER_HELLO) {
+            throw new IOException("SERVER_HELLO bekleniyordu: " + mesaj.tip());
         }
 
-        KeyExchange.ClientResult sonuc = keyExchange.respond(mesaj.veri());
+        String veri = new String(mesaj.veri(), StandardCharsets.UTF_8);
+        String kimlik = alanOku(veri, "ID");
+        String hedef = alanOku(veri, "TARGET");
 
-        baglanti.cerceveGonder(
-                new Cerceve.Mesaj(MessageType.KEX_PAYLOAD, sonuc.replyMessage())
-        );
-        System.out.println("KEX_PAYLOAD mesajı gönderildi.");
-
-        Cerceve.Mesaj ack = baglanti.cerceveOku();
-
-        if (ack.tip() == MessageType.ERROR) {
-            throw new IOException("Anahtar kurulumu başarısız: "
-                    + new String(ack.veri(), StandardCharsets.UTF_8));
+        if (!veri.contains("SERVER=OK") || kimlik == null || hedef == null) {
+            throw new IOException("Sunucu kimlik bilgisi geçersiz.");
         }
 
-        if (ack.tip() != MessageType.ACK) {
-            throw new IOException("ACK bekleniyordu ancak " + ack.tip() + " alındı.");
-        }
-
-        System.out.println("Sunucu AES anahtar kurulumunu onayladı.");
-        return sonuc.aesKey();
+        return new String[]{kimlik, hedef};
     }
 
-    private static void mesajGonderDongusu(
-            Scanner scanner,
-            ClientConnection baglanti,
-            ClientConfig config,
-            SecretKey oturumAnahtari,
-            MesajSifreleyici sifreleyici
-    ) throws IOException, GeneralSecurityException {
-        while (baglanti.baglantiAcikMi() && scanner.hasNextLine()) {
-            String metin = scanner.nextLine();
-
-            if (metin.isBlank()) {
-                continue;
+    private static String alanOku(String veri, String alan) {
+        for (String parca : veri.split(";")) {
+            String[] bolum = parca.split("=", 2);
+            if (bolum.length == 2 && bolum[0].equals(alan)) {
+                return bolum[1];
             }
+        }
+        return null;
+    }
 
-            if (metin.equalsIgnoreCase("/cikis")) {
-                baglanti.cerceveGonder(new Cerceve.Mesaj(MessageType.DISCONNECT, new byte[0]));
-                System.out.println("Bağlantı kapatılıyor...");
+    private void mesajDinlemeyiBaslat() {
+        Thread dinleyici = new Thread(() -> {
+            try {
+                while (calisiyor && baglanti.baglantiAcikMi()) {
+                    gelenMesajiIsle(baglanti.mesajOku());
+                }
+            } catch (IOException | GeneralSecurityException e) {
+                if (calisiyor) {
+                    System.err.println("[!] Bağlantı hatası: " + e.getMessage());
+                }
+            } finally {
+                calisiyor = false;
+                dosyayiKapat();
+            }
+        }, "istemci-mesaj-dinleyici");
+
+        dinleyici.setDaemon(true);
+        dinleyici.start();
+    }
+
+    private void gelenMesajiIsle(Cerceve.Mesaj mesaj) throws IOException, GeneralSecurityException {
+        byte[] veri = mesaj.veri();
+
+        switch (mesaj.tip()) {
+            case TEXT_MSG -> System.out.println("\n[" + hedefKimlik + "] " + new String(coz(veri), StandardCharsets.UTF_8));
+            case FILE_META -> dosyaAlmayaBasla(coz(veri));
+            case FILE_CHUNK -> {
+                if (alinanDosya == null) {
+                    throw new IOException("Dosya META mesajı alınmadan parça geldi.");
+                }
+                alinanDosya.write(coz(veri));
+            }
+            case FILE_END -> {
+                coz(veri);
+                dosyaAlmayiBitir();
+            }
+            case ERROR -> System.err.println("[Sunucu] " + new String(veri, StandardCharsets.UTF_8));
+            case DISCONNECT -> calisiyor = false;
+            default -> System.out.println("[!] Beklenmeyen mesaj: " + mesaj.tip());
+        }
+    }
+
+    private byte[] coz(byte[] veri) throws GeneralSecurityException {
+        return aesAnahtari == null ? veri : sifreleyici.decrypt(aesAnahtari, veri);
+    }
+
+    private byte[] sifrele(byte[] veri) throws GeneralSecurityException {
+        return aesAnahtari == null ? veri : sifreleyici.encrypt(aesAnahtari, veri);
+    }
+
+    private void konsolDongusu(Scanner scanner) {
+        while (calisiyor) {
+            System.out.println("\n1 - Metin gönder\n2 - PDF gönder\n0 - Çıkış");
+            System.out.print("Seçiminiz: ");
+
+            if (!scanner.hasNextLine()) {
                 break;
             }
 
-            if (metin.equalsIgnoreCase("/dosya")) {
-                System.out.println("Kullanım: /dosya dosya_yolu.pdf");
-                continue;
-            }
+            String secim = scanner.nextLine().trim();
 
-            if (metin.length() >= 7 && metin.regionMatches(true, 0, "/dosya ", 0, 7)) {
-                String yolMetni = metin.substring(7).trim();
-
-                if (yolMetni.length() >= 2 && yolMetni.startsWith("\"") && yolMetni.endsWith("\"")) {
-                    yolMetni = yolMetni.substring(1, yolMetni.length() - 1);
+            try {
+                switch (secim) {
+                    case "1" -> {
+                        System.out.print("Mesaj: ");
+                        metinGonder(scanner.nextLine());
+                    }
+                    case "2" -> {
+                        System.out.print("PDF yolu: ");
+                        pdfGonder(Path.of(scanner.nextLine().trim()));
+                    }
+                    case "0" -> {
+                        calisiyor = false;
+                        return;
+                    }
+                    default -> System.out.println("[!] Geçersiz seçim.");
                 }
-
-                try {
-                    dosyaGonder(baglanti, config, oturumAnahtari, sifreleyici, Path.of(yolMetni));
-                } catch (IllegalArgumentException e) {
-                    System.err.println("Dosya yolu geçersiz: " + e.getMessage());
-                }
-
-                continue;
+            } catch (Exception e) {
+                System.err.println("[!] " + e.getMessage());
             }
-
-            byte[] veri = metin.getBytes(StandardCharsets.UTF_8);
-            uygulamaMesajiGonder(baglanti, config, oturumAnahtari, sifreleyici, MessageType.TEXT_MSG, veri);
         }
     }
 
-    private static void dosyaGonder(
-            ClientConnection baglanti,
-            ClientConfig config,
-            SecretKey oturumAnahtari,
-            MesajSifreleyici sifreleyici,
-            Path yol
-    ) throws IOException, GeneralSecurityException {
-        if (!Files.isRegularFile(yol) || !Files.isReadable(yol)) {
-            System.err.println("Dosya bulunamadı veya okunamıyor: " + yol);
-            return;
+    private void metinGonder(String metin) throws IOException, GeneralSecurityException {
+        baglanti.mesajGonder(MessageType.TEXT_MSG, sifrele(metin.getBytes(StandardCharsets.UTF_8)));
+    }
+
+    private void pdfGonder(Path dosya) throws IOException, GeneralSecurityException {
+        if (!Files.isRegularFile(dosya) || !dosya.getFileName().toString().toLowerCase().endsWith(".pdf")) {
+            throw new IOException("Geçerli bir PDF dosyası seçilmelidir.");
         }
 
-        String dosyaAdi = yol.getFileName().toString();
-
-        if (!dosyaAdi.toLowerCase(Locale.ROOT).endsWith(".pdf")) {
-            System.err.println("Yalnızca PDF dosyaları gönderilebilir.");
-            return;
+        if (Files.size(dosya) == 0) {
+            throw new IOException("Boş PDF gönderilemez.");
         }
 
-        long toplamBoyut = Files.size(yol);
+        baglanti.mesajGonder(MessageType.FILE_META, sifrele(dosya.getFileName().toString().getBytes(StandardCharsets.UTF_8)));
 
-        uygulamaMesajiGonder(
-                baglanti, config, oturumAnahtari, sifreleyici,
-                MessageType.FILE_META,
-                dosyaAdi.getBytes(StandardCharsets.UTF_8)
-        );
-
-        long gonderilenBoyut = 0;
-
-        try (InputStream akis = Files.newInputStream(yol)) {
+        try (BufferedInputStream akis = new BufferedInputStream(Files.newInputStream(dosya))) {
             byte[] tampon = new byte[DOSYA_PARCA_BOYUTU];
             int okunan;
 
             while ((okunan = akis.read(tampon)) != -1) {
-                if (okunan == 0) {
-                    continue;
-                }
-
                 byte[] parca = Arrays.copyOf(tampon, okunan);
-
-                uygulamaMesajiGonder(
-                        baglanti, config, oturumAnahtari, sifreleyici,
-                        MessageType.FILE_CHUNK, parca
-                );
-
-                gonderilenBoyut += okunan;
+                baglanti.mesajGonder(MessageType.FILE_CHUNK, sifrele(parca));
             }
         }
 
-        uygulamaMesajiGonder(
-                baglanti, config, oturumAnahtari, sifreleyici,
-                MessageType.FILE_END, new byte[0]
-        );
-
-        System.out.printf(
-                "PDF gönderildi: %s (%d bayt)%n",
-                dosyaAdi, gonderilenBoyut
-        );
-
-        if (gonderilenBoyut != toplamBoyut) {
-            System.out.println("Uyarı: Dosya boyutu aktarım sırasında değişmiş olabilir.");
-        }
+        baglanti.mesajGonder(MessageType.FILE_END, sifrele(new byte[0]));
+        System.out.println("[+] PDF gönderildi.");
     }
 
-    private static void uygulamaMesajiGonder(
-            ClientConnection baglanti,
-            ClientConfig config,
-            SecretKey oturumAnahtari,
-            MesajSifreleyici sifreleyici,
-            MessageType tip,
-            byte[] duzVeri
-    ) throws IOException, GeneralSecurityException {
-        byte[] gonderilecekVeri = duzVeri;
+    private synchronized void dosyaAlmayaBasla(byte[] dosyaAdi) throws IOException {
+        dosyayiKapat();
 
-        if (config.getMod() == ClientConfig.Mod.GUVENLI) {
-            if (oturumAnahtari == null) {
-                throw new GeneralSecurityException("AES oturum anahtarı bulunamadı.");
-            }
+        String ad = Path.of(new String(dosyaAdi, StandardCharsets.UTF_8)).getFileName().toString();
 
-            gonderilecekVeri = sifreleyici.encrypt(oturumAnahtari.getEncoded(), duzVeri);
-        }
-
-        baglanti.cerceveGonder(new Cerceve.Mesaj(tip, gonderilecekVeri));
-    }
-
-    private static void gelenMesajlariDinle(
-            ClientConnection baglanti,
-            ClientConfig config,
-            SecretKey oturumAnahtari,
-            MesajSifreleyici sifreleyici
-    ) {
-        OutputStream dosya = null;
-        Path aktifDosya = null;
-        long alinanBoyut = 0;
-
-        try {
-            while (baglanti.baglantiAcikMi()) {
-                Cerceve.Mesaj mesaj = baglanti.cerceveOku();
-                byte[] veri = uygulamaVerisiniCoz(mesaj, config, oturumAnahtari, sifreleyici);
-
-                switch (mesaj.tip()) {
-                    case TEXT_MSG -> {
-                        String metin = new String(veri, StandardCharsets.UTF_8);
-                        System.out.println("\n\nGelen mesaj: " + metin);
-                        System.out.print("> ");
-                    }
-
-                    case FILE_META -> {
-                        if (dosya != null) {
-                            throw new IOException("Önceki dosya aktarımı tamamlanmadan yeni dosya geldi.");
-                        }
-
-                        String dosyaAdi = guvenliDosyaAdiAl(veri);
-                        Files.createDirectories(GELEN_DOSYA_KLASORU);
-
-                        aktifDosya = benzersizDosyaYolu(GELEN_DOSYA_KLASORU, dosyaAdi);
-                        dosya = Files.newOutputStream(
-                                aktifDosya,
-                                StandardOpenOption.CREATE_NEW,
-                                StandardOpenOption.WRITE
-                        );
-
-                        alinanBoyut = 0;
-                        System.out.println("\nPDF alınıyor: " + aktifDosya);
-                    }
-
-                    case FILE_CHUNK -> {
-                        if (dosya == null) {
-                            throw new IOException("FILE_META gelmeden dosya parçası alındı.");
-                        }
-
-                        dosya.write(veri);
-                        alinanBoyut += veri.length;
-                    }
-
-                    case FILE_END -> {
-                        if (dosya == null || aktifDosya == null) {
-                            throw new IOException("Aktif dosya olmadan FILE_END alındı.");
-                        }
-
-                        dosya.close();
-                        dosya = null;
-
-                        System.out.printf(
-                                "\nPDF başarıyla alındı: %s (%d bayt)%n",
-                                aktifDosya, alinanBoyut
-                        );
-
-                        aktifDosya = null;
-                        alinanBoyut = 0;
-                    }
-
-                    case ERROR -> {
-                        String hata = new String(veri, StandardCharsets.UTF_8);
-                        System.err.println("\nSunucu hatası: " + hata);
-                    }
-
-                    case DISCONNECT -> {
-                        System.out.println("\nSunucu bağlantıyı sonlandırdı.");
-                        return;
-                    }
-
-                    default -> System.out.println("\nBeklenmeyen mesaj türü: " + mesaj.tip());
-                }
-            }
-
-        } catch (IOException | GeneralSecurityException e) {
-            if (baglanti.baglantiAcikMi()) {
-                System.err.println("\nMesaj dinleme hatası: " + e.getMessage());
-            }
-        } finally {
-            if (dosya != null) {
-                try {
-                    dosya.close();
-                } catch (IOException ignored) {
-                }
-            }
-
-            if (aktifDosya != null) {
-                try {
-                    Files.deleteIfExists(aktifDosya);
-                    System.out.println("Tamamlanmamış PDF silindi: " + aktifDosya);
-                } catch (IOException ignored) {
-                }
-            }
-        }
-    }
-
-    private static byte[] uygulamaVerisiniCoz(
-            Cerceve.Mesaj mesaj,
-            ClientConfig config,
-            SecretKey oturumAnahtari,
-            MesajSifreleyici sifreleyici
-    ) throws GeneralSecurityException {
-        byte[] veri = mesaj.veri();
-
-        if (config.getMod() == ClientConfig.Mod.GUVENLI && sifreliTip(mesaj.tip())) {
-            if (oturumAnahtari == null) {
-                throw new GeneralSecurityException("AES oturum anahtarı bulunamadı.");
-            }
-
-            return sifreleyici.decrypt(oturumAnahtari.getEncoded(), veri);
-        }
-
-        return veri;
-    }
-
-    private static boolean sifreliTip(MessageType tip) {
-        return tip == MessageType.TEXT_MSG
-                || tip == MessageType.FILE_META
-                || tip == MessageType.FILE_CHUNK
-                || tip == MessageType.FILE_END;
-    }
-
-    private static String guvenliDosyaAdiAl(byte[] veri) throws IOException {
-        String kaynak = new String(veri, StandardCharsets.UTF_8).trim().replace('\\', '/');
-        int sonAyirac = kaynak.lastIndexOf('/');
-        String ad = sonAyirac >= 0 ? kaynak.substring(sonAyirac + 1) : kaynak;
-
-        ad = ad.replaceAll("[<>:\"|?*]", "_");
-
-        if (ad.isBlank() || ad.equals(".") || ad.equals("..")) {
-            throw new IOException("Geçersiz dosya adı alındı.");
-        }
-
-        if (!ad.toLowerCase(Locale.ROOT).endsWith(".pdf")) {
+        if (!ad.toLowerCase().endsWith(".pdf")) {
             throw new IOException("Gelen dosya PDF değil.");
         }
 
-        return ad;
-    }
+        Path klasor = Path.of("alinan");
+        Files.createDirectories(klasor);
 
-    private static Path benzersizDosyaYolu(Path klasor, String dosyaAdi) {
-        Path hedef = klasor.resolve(dosyaAdi);
+        Path hedef = klasor.resolve(ad);
+        int sayac = 1;
 
-        if (!Files.exists(hedef)) {
-            return hedef;
+        while (Files.exists(hedef)) {
+            hedef = klasor.resolve(ad.substring(0, ad.length() - 4) + "(" + sayac++ + ").pdf");
         }
 
-        int nokta = dosyaAdi.lastIndexOf('.');
-        String govde = dosyaAdi.substring(0, nokta);
-        String uzanti = dosyaAdi.substring(nokta);
+        alinanDosya = new BufferedOutputStream(Files.newOutputStream(hedef));
+        System.out.println("[+] PDF alınıyor: " + hedef);
+    }
 
-        int sira = 1;
-        do {
-            hedef = klasor.resolve(govde + " (" + sira++ + ")" + uzanti);
-        } while (Files.exists(hedef));
+    private synchronized void dosyaAlmayiBitir() throws IOException {
+        if (alinanDosya == null) {
+            throw new IOException("Tamamlanacak PDF bulunamadı.");
+        }
 
-        return hedef;
+        alinanDosya.close();
+        alinanDosya = null;
+        System.out.println("[+] PDF başarıyla alındı.");
+    }
+
+    private synchronized void dosyayiKapat() {
+        if (alinanDosya != null) {
+            try {
+                alinanDosya.close();
+            } catch (IOException ignored) {
+            }
+            alinanDosya = null;
+        }
+    }
+
+    private void kapat() {
+        calisiyor = false;
+        try {
+            baglanti.mesajGonder(MessageType.DISCONNECT, new byte[0]);
+        } catch (IOException ignored) {
+        }
+        dosyayiKapat();
     }
 }
