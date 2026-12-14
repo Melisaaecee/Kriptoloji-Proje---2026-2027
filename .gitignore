@@ -4,7 +4,6 @@ target/
 
 # ML-DSA gizli anahtarı (sunucu kimliği) depoya girmez
 *.key
-kimlik/
 
 # Geliştirme ortamı ve alınan dosyalar
 .vscode/
