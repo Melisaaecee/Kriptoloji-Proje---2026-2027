@@ -1,9 +1,7 @@
-
 package ktu.guvenlihaberlesme.client;
 
 import ktu.guvenlihaberlesme.protocol.Cerceve;
 import ktu.guvenlihaberlesme.protocol.MessageType;
-
 import java.io.BufferedInputStream;
 import java.io.BufferedOutputStream;
 import java.io.DataInputStream;
@@ -12,170 +10,62 @@ import java.io.IOException;
 import java.net.InetSocketAddress;
 import java.net.Socket;
 import java.nio.charset.StandardCharsets;
-import java.util.Objects;
 
-/**
- * Istemci ile sunucu arasindaki TCP baglantisini
- * ve cerceve alisverisini yonetir.
- */
-public class ClientConnection implements AutoCloseable {
+public final class ClientConnection implements AutoCloseable {
 
     private static final int BAGLANTI_ZAMAN_ASIMI_MS = 5000;
-    private static final int OKUMA_ZAMAN_ASIMI_MS = 0;
 
-    private final Socket soket;
+    private final Socket socket;
     private final DataInputStream giris;
     private final DataOutputStream cikis;
+    private byte[] helloVerisi;
 
-    /**
-     * TCP soketinden giris ve cikis akislari olusturur.
-     */
-    private ClientConnection(Socket soket) throws IOException {
-        this.soket = Objects.requireNonNull(
-                soket,
-                "Soket bos olamaz.");
-
-        this.giris = new DataInputStream(
-                new BufferedInputStream(soket.getInputStream()));
-
-        this.cikis = new DataOutputStream(
-                new BufferedOutputStream(soket.getOutputStream()));
+    private ClientConnection(Socket socket) throws IOException {
+        this.socket = socket;
+        this.giris = new DataInputStream(new BufferedInputStream(socket.getInputStream()));
+        this.cikis = new DataOutputStream(new BufferedOutputStream(socket.getOutputStream()));
     }
 
-    /**
-     * ClientConfig icindeki sunucu adresi ve portuna
-     * zaman asimi kontrollu TCP baglantisi kurar.
-     */
-    public static ClientConnection baglan(
-            ClientConfig config) throws IOException {
-
-        Objects.requireNonNull(
-                config,
-                "ClientConfig bos olamaz.");
-
-        Socket soket = new Socket();
-
+    public static ClientConnection baglan(ClientConfig config) throws IOException {
+        Socket socket = new Socket();
         try {
-            InetSocketAddress adres = new InetSocketAddress(
-                    config.getSunucuHost(),
-                    config.getSunucuPort());
-
-            soket.connect(
-                    adres,
-                    BAGLANTI_ZAMAN_ASIMI_MS);
-            soket.setKeepAlive(true);
-
-            soket.setSoTimeout(OKUMA_ZAMAN_ASIMI_MS);
-
-            return new ClientConnection(soket);
-
-        } catch (IOException | RuntimeException e) {
-
-            try {
-                soket.close();
-            } catch (IOException kapatmaHatasi) {
-                e.addSuppressed(kapatmaHatasi);
-            }
-
+            socket.connect(new InetSocketAddress(config.getSunucuHost(), config.getSunucuPort()), BAGLANTI_ZAMAN_ASIMI_MS);
+            socket.setKeepAlive(true);
+            return new ClientConnection(socket);
+        } catch (IOException e) {
+            socket.close();
             throw e;
         }
     }
 
-    /**
-     * Istemcinin calisma modunu ve anahtar degisim
-     * yontemini bildiren HELLO mesajini sunucuya gonderir.
-     */
-    public void helloGonder(
-            ClientConfig config) throws IOException {
-
-        Objects.requireNonNull(
-                config,
-                "ClientConfig bos olamaz.");
-
-        String anahtarYontemi = config.getAnahtarYontemi() == null
-                ? "YOK"
-                : config.getAnahtarYontemi().name();
-
-        String tanitimMetni = "MODE=" + config.getMod().name()
-                + ";KEX=" + anahtarYontemi;
-
-        byte[] veri = tanitimMetni.getBytes(
-                StandardCharsets.UTF_8);
-
-        Cerceve.yaz(
-                cikis,
-                MessageType.HELLO,
-                veri);
+    public void helloGonder(ClientConfig config) throws IOException {
+        String mod = config.getMod() == ClientConfig.Mod.GUVENLI ? "GUVENLI" : "GUVENSIZ";
+        String kex = config.getAnahtarYontemi() == null ? "YOK" : config.getAnahtarYontemi().name();
+        helloVerisi = ("MODE=" + mod + ";KEX=" + kex).getBytes(StandardCharsets.UTF_8);
+        mesajGonder(MessageType.HELLO, helloVerisi);
     }
 
-    /**
-     * Hazirlanan mesaj cercevesini sunucuya gonderir.
-     */
-    public void cerceveGonder(
-            Cerceve.Mesaj mesaj) throws IOException {
-
-        Objects.requireNonNull(
-                mesaj,
-                "Gonderilecek mesaj bos olamaz.");
-
-        Cerceve.yaz(cikis, mesaj);
+    public synchronized void mesajGonder(MessageType tip, byte[] veri) throws IOException {
+        Cerceve.yaz(cikis, tip, veri);
     }
 
-    /**
-     * Sunucudan gelen tek bir mesaj cercevesini okur.
-     */
-    public Cerceve.Mesaj cerceveOku() throws IOException {
+    public Cerceve.Mesaj mesajOku() throws IOException {
         return Cerceve.oku(giris);
     }
 
-    /**
-     * TCP baglantisinin acik olup olmadigini kontrol eder.
-     */
-    public boolean baglantiAcikMi() {
-        return soket.isConnected()
-                && !soket.isClosed()
-                && !soket.isInputShutdown()
-                && !soket.isOutputShutdown();
+    public byte[] helloVerisi() {
+        if (helloVerisi == null) {
+            throw new IllegalStateException("HELLO mesajı henüz gönderilmedi.");
+        }
+        return helloVerisi.clone();
     }
 
-    /**
-     * Giris ve cikis akislarini ve TCP soketini kapatir.
-     */
+    public boolean baglantiAcikMi() {
+        return socket.isConnected() && !socket.isClosed() && !socket.isInputShutdown() && !socket.isOutputShutdown();
+    }
+
     @Override
     public void close() throws IOException {
-
-        IOException ilkHata = null;
-
-        try {
-            giris.close();
-        } catch (IOException e) {
-            ilkHata = e;
-        }
-
-        try {
-            cikis.close();
-        } catch (IOException e) {
-
-            if (ilkHata == null) {
-                ilkHata = e;
-            } else {
-                ilkHata.addSuppressed(e);
-            }
-        }
-
-        try {
-            soket.close();
-        } catch (IOException e) {
-
-            if (ilkHata == null) {
-                ilkHata = e;
-            } else {
-                ilkHata.addSuppressed(e);
-            }
-        }
-
-        if (ilkHata != null) {
-            throw ilkHata;
-        }
+        socket.close();
     }
 }
