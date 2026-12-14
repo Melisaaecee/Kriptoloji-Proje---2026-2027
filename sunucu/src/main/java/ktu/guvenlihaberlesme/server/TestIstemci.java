@@ -23,8 +23,10 @@ import ktu.guvenlihaberlesme.protocol.MessageType;
 
 /**
  * Geçici test istemcisi (sunucuyu denemek için, gerçek istemci yerine geçmez).
- * Argümanlar: g|d (güvenli|güvensiz) ve yöntem sırası (0-3). Örnek: g 0
+ * Argümanlar: g|d (güvenli|güvensiz), yöntem sırası (0-3), sunucu adresi, port.
+ * Örnek: g 0 192.168.1.20 5000   (adres ve port yazılmazsa 127.0.0.1 ve 5000)
  * Komutlar: düz metin gönderir, /dosya <yol> dosya gönderir, /cik bağlantıyı kapatır.
+ * Bu istemci bilerek JdkAes128 kullanır: sunucudaki ManualAes128 ile çapraz doğrulama sağlar.
  */
 public class TestIstemci {
 
@@ -33,9 +35,11 @@ public class TestIstemci {
     public static void main(String[] args) throws Exception {
         boolean guvenli = args.length > 0 && args[0].equals("g");
         KexMethod yontem = KexMethod.values()[args.length > 1 ? Integer.parseInt(args[1]) : 0];
+        String host = args.length > 2 ? args[2] : "127.0.0.1";
+        int port = args.length > 3 ? Integer.parseInt(args[3]) : 5000;
         AesCbc aes = new AesCbc(new JdkAes128());
 
-        Socket s = new Socket("127.0.0.1", 5000);
+        Socket s = new Socket(host, port);
         DataInputStream in = new DataInputStream(new BufferedInputStream(s.getInputStream()));
         DataOutputStream out = new DataOutputStream(new BufferedOutputStream(s.getOutputStream()));
 
