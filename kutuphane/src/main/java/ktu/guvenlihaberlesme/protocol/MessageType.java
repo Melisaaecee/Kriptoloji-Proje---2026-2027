@@ -16,7 +16,8 @@ public enum MessageType {
     SERVER_HELLO(9),    // Sunucunun kendisini tanıtması
     KEX_CONFIRM(10),    // Anahtar değişiminin doğrulanması
     ERROR(11),          // Hata bildirimi
-    DISCONNECT(12);     // Bağlantıyı sonlandırma
+    DISCONNECT(12),   // Bağlantıyı sonlandırma
+    PEER_STATUS(13);
 
     private final byte kod;
 

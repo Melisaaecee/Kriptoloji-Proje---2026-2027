@@ -12,4 +12,7 @@ public interface Alici {
 
     /** Düz veriyi bu alıcının kendi kanalıyla şifreleyip gönderir. Yazma başarısız olursa IOException fırlatır. */
     void gonderDuz(MessageType tip, byte[] duzVeri) throws GeneralSecurityException, IOException;
+
+    /** Karşı istemcinin durumunu bu alıcıya PEER_STATUS ile bildirir (en iyi çaba, hata fırlatmaz). */
+    void karsiDurumuBildir(PeerDurumu durum);
 }
