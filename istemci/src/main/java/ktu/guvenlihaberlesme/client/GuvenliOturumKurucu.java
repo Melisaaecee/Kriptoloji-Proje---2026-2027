@@ -18,23 +18,30 @@ import java.security.GeneralSecurityException;
 public final class GuvenliOturumKurucu {
 
     private static final String IMZA_BAGLAMI = "KTU-GUVENLI-HABERLESME-KEX-V1";
-    private static final String BEKLENEN_PARMAK_IZI = "83:d2:3a:5d:86:a5:d8:7e:8a:c8:82:0d:df:b3:75:ea";
     private static final Path ACIK_ANAHTAR_DOSYASI = Path.of("kimlik", "sunucu-mldsa.pub");
 
     private final TrustedServerKey sunucuAnahtari;
 
-    public GuvenliOturumKurucu() throws IOException, GeneralSecurityException {
+    public GuvenliOturumKurucu(String beklenenParmakIzi) throws IOException, GeneralSecurityException {
+
         sunucuAnahtari = TrustedServerKey.load(ACIK_ANAHTAR_DOSYASI);
         String parmakIzi = sunucuAnahtari.fingerprint();
 
-        if (!BEKLENEN_PARMAK_IZI.equalsIgnoreCase(parmakIzi)) {
-            throw new GeneralSecurityException("Sunucu açık anahtarının parmak izi eşleşmiyor.");
+        System.out.println("[+] Sunucu açık anahtarının parmak izi: " + parmakIzi);
+
+        if (beklenenParmakIzi == null || beklenenParmakIzi.isBlank()) {
+            throw new GeneralSecurityException("Sunucu parmak izi girilmedi. Güvenli bağlantı kurulamaz.");
         }
 
-        System.out.println("[+] Sunucu açık anahtarı doğrulandı: " + parmakIzi);
+        if (!beklenenParmakIzi.trim().equalsIgnoreCase(parmakIzi)) {
+            throw new GeneralSecurityException( "Sunucu parmak izi eşleşmedi! Beklenen: " + beklenenParmakIzi + " | Gelen: " + parmakIzi);
+        }
+
+        System.out.println("[+] Sunucu parmak izi doğrulandı.");
     }
 
-    public SecretKey anahtarKur(ClientConnection baglanti, ClientConfig config, String istemciKimligi, String hedefKimligi, KeyExchange keyExchange) throws IOException, GeneralSecurityException {
+    public SecretKey anahtarKur(ClientConnection baglanti, ClientConfig config, String istemciKimligi,
+            String hedefKimligi, KeyExchange keyExchange) throws IOException, GeneralSecurityException {
         Cerceve.Mesaj mesaj = baglanti.mesajOku();
 
         if (mesaj.tip() == MessageType.ERROR) {
@@ -45,7 +52,7 @@ public final class GuvenliOturumKurucu {
         }
 
         ImzaliKex imzaliKex = imzaliKexCoz(mesaj.veri());
-        byte[] transcript = imzalanacakVeriyiOlustur(config, istemciKimligi, hedefKimligi, baglanti.helloVerisi(), imzaliKex.kexVerisi());
+        byte[] transcript = imzalanacakVeriyiOlustur(config, istemciKimligi, hedefKimligi, baglanti.helloVerisi(),imzaliKex.kexVerisi());
 
         if (!sunucuAnahtari.verify(transcript, imzaliKex.imza())) {
             throw new GeneralSecurityException("Sunucunun ML-DSA-65 imzası doğrulanamadı.");
@@ -104,7 +111,8 @@ public final class GuvenliOturumKurucu {
         }
     }
 
-    private static byte[] imzalanacakVeriyiOlustur(ClientConfig config, String istemciKimligi, String hedefKimligi, byte[] helloVerisi, byte[] kexVerisi) throws IOException {
+    private static byte[] imzalanacakVeriyiOlustur(ClientConfig config, String istemciKimligi, String hedefKimligi,
+            byte[] helloVerisi, byte[] kexVerisi) throws IOException {
         ByteArrayOutputStream tampon = new ByteArrayOutputStream();
 
         try (DataOutputStream akis = new DataOutputStream(tampon)) {

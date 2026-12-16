@@ -29,10 +29,10 @@ public class ClientConfig {
 
     private static final String VARSAYILAN_HOST = "127.0.0.1";
     private static final int VARSAYILAN_PORT = 5000;
+    private final String sunucuParmakIzi;
 
     private static final Set<String> GECERLI_ARGUMANLAR = Set.of(
-            "--host", "--port", "--mode", "--kex"
-    );
+            "--host", "--port", "--mode", "--kex");
 
     private final String sunucuHost;
     private final int sunucuPort;
@@ -40,6 +40,12 @@ public class ClientConfig {
     private final KexMethod anahtarYontemi;
 
     public ClientConfig(String sunucuHost, int sunucuPort, Mod mod, KexMethod anahtarYontemi) {
+        this(sunucuHost, sunucuPort, mod, anahtarYontemi, null);
+    }
+
+    public ClientConfig(String sunucuHost, int sunucuPort, Mod mod,
+            KexMethod anahtarYontemi, String sunucuParmakIzi) {
+
         if (sunucuHost == null || sunucuHost.isBlank()) {
             throw new IllegalArgumentException("Sunucu adresi boş olamaz.");
         }
@@ -55,11 +61,23 @@ public class ClientConfig {
         if (mod == Mod.GUVENSIZ && anahtarYontemi != null) {
             throw new IllegalArgumentException("GÜVENSİZ modda anahtar yöntemi kullanılamaz.");
         }
+        if (mod == Mod.GUVENSIZ && sunucuParmakIzi != null) {
+            throw new IllegalArgumentException("GÜVENSİZ modda sunucu parmak izi girilemez.");
+        }
+
+        if (sunucuParmakIzi != null) {
+            sunucuParmakIzi = sunucuParmakIzi.trim().toLowerCase(Locale.ROOT);
+
+            if (!sunucuParmakIzi.matches("([0-9a-f]{2}:){15}[0-9a-f]{2}")) {
+                throw new IllegalArgumentException("Sunucu parmak izi biçimi geçersiz.");
+            }
+        }
 
         this.sunucuHost = sunucuHost.trim();
         this.sunucuPort = sunucuPort;
         this.mod = mod;
         this.anahtarYontemi = anahtarYontemi;
+        this.sunucuParmakIzi = sunucuParmakIzi;
     }
 
     public static ClientConfig argumanlardanVeyaKonsoldanOlustur(String[] args, Scanner scanner) {
@@ -89,13 +107,33 @@ public class ClientConfig {
                     : kexParse(varsayilanliOku(
                             scanner,
                             "Anahtar yöntemi (1: RSA_2048, 2: DH_2048, 3: ECDH_P256, 4: ML_KEM_768)",
-                            "1"
-                    ));
+                            "1"));
         } else if (argMap.containsKey("--kex")) {
             throw new IllegalArgumentException("GÜVENSİZ modda --kex parametresi kullanılamaz.");
         }
+        String sunucuParmakIzi = null;
 
-        return new ClientConfig(host, port, mod, kex);
+        if (mod == Mod.GUVENLI) {
+            System.out.println();
+            System.out.println("Sunucu kimlik doğrulama");
+            System.out.println("--------------------------------");
+            System.out.print("Sunucu parmak izini giriniz: ");
+
+            if (!scanner.hasNextLine()) {
+                throw new IllegalArgumentException(
+                        "Sunucu parmak izi girilmedi.");
+            }
+
+            sunucuParmakIzi = scanner.nextLine().trim()
+                    .toLowerCase(Locale.ROOT);
+
+            if (!sunucuParmakIzi.matches("([0-9a-f]{2}:){15}[0-9a-f]{2}")) {
+                throw new IllegalArgumentException(
+                        "Sunucu parmak izi biçimi geçersiz.");
+            }
+        }
+
+        return new ClientConfig(host, port, mod, kex, sunucuParmakIzi);
     }
 
     public static KexMethod kexParse(String deger) {
@@ -177,5 +215,9 @@ public class ClientConfig {
 
     public KexMethod getAnahtarYontemi() {
         return anahtarYontemi;
+    }
+
+    public String getSunucuParmakIzi() {
+        return sunucuParmakIzi;
     }
 }
