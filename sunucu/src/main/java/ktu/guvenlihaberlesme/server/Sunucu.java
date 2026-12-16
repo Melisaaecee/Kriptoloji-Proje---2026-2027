@@ -49,7 +49,8 @@ public class Sunucu {
                 Path.of("kimlik/sunucu-mldsa.key"),
                 Path.of("kimlik/sunucu-mldsa.pub"));
 
-        System.out.println("[+] ML-DSA-65 sunucu kimliği yüklendi.");
+        System.out.println("[+] ML-DSA-65 sunucu kimliği yüklendi. Parmak izi: "
+        + sunucuKimligi.publicKey().fingerprint());
 
         Yonlendirici yonlendirici = new Yonlendirici();
 

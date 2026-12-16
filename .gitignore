@@ -9,4 +9,5 @@ test_gelen/
 # ML-DSA gizli anahtarı (sunucu kimliği) depoya girmez
 *.key
 kimlik/
+kimlik_*/
 
