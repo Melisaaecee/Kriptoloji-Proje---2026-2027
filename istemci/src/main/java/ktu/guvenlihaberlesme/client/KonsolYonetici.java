@@ -1,39 +1,14 @@
 
 package ktu.guvenlihaberlesme.client;
 
+import java.io.IOException;
 import java.nio.file.Path;
-import java.util.ArrayDeque;
-import java.util.Deque;
+import java.security.GeneralSecurityException;
+import java.util.Set;
 import java.util.Scanner;
-import java.util.concurrent.BlockingQueue;
-import java.util.concurrent.LinkedBlockingQueue;
+import java.util.concurrent.ConcurrentHashMap;
 
 public final class KonsolYonetici {
-
-    private final String kimlik;
-    private final String hedefKimlik;
-    private final ClientConfig.Mod mod;
-    private final MesajYonetici mesajYonetici;
-    private final DosyaYonetici dosyaYonetici;
-
-    private final BlockingQueue<KonsolOlayi> olayKuyrugu = new LinkedBlockingQueue<>();
-
-    private final Deque<KonsolOlayi> bekleyenOlaylar = new ArrayDeque<>();
-
-    private volatile boolean calisiyor = true;
-
-    // Karşı istemcinin hazır olup olmadığı.
-    private volatile boolean karsiHazirMi = false;
-
-    private enum OlayTuru {
-        KULLANICI_GIRDISI,
-        GELEN_MESAJ,
-        GELEN_DOSYA,
-        HATA,
-        BAGLANTI_KAPANDI,
-        PEER_STATUS,
-        GIRDI_SONU
-    }
 
     private enum Durum {
         MENU,
@@ -42,8 +17,26 @@ public final class KonsolYonetici {
         SONRASI
     }
 
-    private record KonsolOlayi(OlayTuru tur, Object veri) {
+    private record PeerDurum(String durum, String peer) {
     }
+
+    private final String kimlik;
+    private final String hedefKimlik;
+    private final ClientConfig.Mod mod;
+
+    private final MesajYonetici mesajYonetici;
+    private final DosyaYonetici dosyaYonetici;
+
+    private final KonsolGirdiYonetici girdiYonetici;
+    private final KonsolCiktiYonetici ciktiYonetici;
+
+    private final Set<String> beklenenAktarimlar =
+            ConcurrentHashMap.newKeySet();
+
+    private volatile boolean calisiyor = true;
+    private boolean karsiHazirMi;
+
+    private Durum durum = Durum.MENU;
 
     public KonsolYonetici(
             String kimlik,
@@ -57,330 +50,420 @@ public final class KonsolYonetici {
         this.mod = mod;
         this.mesajYonetici = mesajYonetici;
         this.dosyaYonetici = dosyaYonetici;
-    }
 
-    public void gelenMesaj(String mesaj) {
-        olayEkle(OlayTuru.GELEN_MESAJ, mesaj);
-    }
-
-    public void gelenDosya(Path dosya) {
-        olayEkle(OlayTuru.GELEN_DOSYA, dosya);
-    }
-
-    public void hata(String mesaj) {
-        olayEkle(OlayTuru.HATA, mesaj);
-    }
-
-    public void baglantiKapandi() {
-        olayEkle(OlayTuru.BAGLANTI_KAPANDI, "");
-    }
-
-    /**
-     * Sunucudan gelen PEER_STATUS mesajını işler.
-     * Bu olay diğer ağ olayları gibi Enter beklemez.
-     */
-    public void karsiDurumuGuncelle(String durum) {
-        olayEkle(OlayTuru.PEER_STATUS, durum);
-    }
-
-    private void olayEkle(OlayTuru tur, Object veri) {
-        olayKuyrugu.offer(new KonsolOlayi(tur, veri));
+        this.girdiYonetici = new KonsolGirdiYonetici();
+        this.ciktiYonetici = new KonsolCiktiYonetici();
     }
 
     public void calistir(Scanner scanner) {
 
-        Durum durum = Durum.MENU;
-
-        menuyuGoster();
-        girdiOkumayiBaslat(scanner);
+        girdiYonetici.baslat(scanner);
 
         while (calisiyor) {
+
             try {
-                KonsolOlayi olay = olayKuyrugu.take();
+                KonsolGirdiYonetici.Olay olay =
+                        girdiYonetici.sonrakiOlayiAl();
 
-                if (olay.tur() == OlayTuru.GIRDI_SONU) {
-                    calisiyor = false;
-                    continue;
-                }
-
-                // Karşı tarafın durumu anında güncellenir.
-                if (olay.tur() == OlayTuru.PEER_STATUS) {
-                    String peerDurumu = olay.veri().toString();
-
-                    switch (peerDurumu) {
-                        case "READY" -> {
-                            karsiHazirMi = true;
-                            System.out.println();
-                            System.out.println(
-                                    "[+] Karşı istemci hazır. "
-                                            + "Mesaj ve PDF gönderebilirsiniz.");
-                        }
-
-                        case "WAITING" -> {
-                            karsiHazirMi = false;
-                            System.out.println();
-                            System.out.println(
-                                    "[*] Karşı istemci bekleniyor. "
-                                            + "Gönderim seçenekleri kapalı.");
-                        }
-
-                        case "DISCONNECTED" -> {
-                            karsiHazirMi = false;
-                            System.out.println();
-                            System.out.println(
-                                    "[!] Karşı istemci bağlantıyı kesti. "
-                                            + "Gönderim seçenekleri kapatıldı.");
-                        }
-
-                        default -> {
-                            karsiHazirMi = false;
-                            System.out.println();
-                            System.out.println(
-                                    "[!] Bilinmeyen karşı istemci durumu: "
-                                            + peerDurumu);
-                        }
-                    }
-
-                    if (durum == Durum.MENU) {
-                        menuyuGoster();
-                    }
-
-                    continue;
-                }
-
-                // Gelen mesaj, dosya ve hata olayları Enter'a kadar bekletilir.
-                if (konsolOlayiMi(olay.tur())) {
-                    bekleyenOlaylar.offerLast(olay);
-                    continue;
-                }
-
-                if (olay.tur() == OlayTuru.KULLANICI_GIRDISI) {
-
-                    bekleyenOlaylariGoster();
-
-                    if (!calisiyor) {
-                        break;
-                    }
-
-                    String giris = ((String) olay.veri()).trim();
-
-                    switch (durum) {
-
-                        case MENU -> {
-                            switch (giris) {
-
-                                case "1" -> {
-                                    if (!karsiHazirMi) {
-                                        gonderimEngeliniGoster();
-                                        menuyuGoster();
-                                    } else {
-                                        durum = Durum.MESAJ_GIRISI;
-                                        System.out.print("Mesaj: ");
-                                    }
-                                }
-
-                                case "2" -> {
-                                    if (!karsiHazirMi) {
-                                        gonderimEngeliniGoster();
-                                        menuyuGoster();
-                                    } else {
-                                        durum = Durum.PDF_YOLU;
-                                        System.out.print(
-                                                "PDF dosyasının yolu: ");
-                                    }
-                                }
-
-                                case "0" -> calisiyor = false;
-
-                                default -> {
-                                    System.out.println(
-                                            "[!] Geçersiz seçim.");
-                                    menuyuGoster();
-                                }
-                            }
-                        }
-
-                        case MESAJ_GIRISI -> {
-                            if (!karsiHazirMi) {
-                                gonderimEngeliniGoster();
-                                durum = Durum.MENU;
-                                menuyuGoster();
-                                continue;
-                            }
-
-                            try {
-                                mesajYonetici.metinGonder(
-                                        (String) olay.veri());
-
-                                durum = Durum.SONRASI;
-                                sonrakiIslemMesajiniGoster();
-
-                            } catch (Exception e) {
-                                System.out.println(
-                                        "[!] " + e.getMessage());
-
-                                durum = Durum.MENU;
-                                menuyuGoster();
-                            }
-                        }
-
-                        case PDF_YOLU -> {
-                            if (!karsiHazirMi) {
-                                gonderimEngeliniGoster();
-                                durum = Durum.MENU;
-                                menuyuGoster();
-                                continue;
-                            }
-
-                            try {
-                                dosyaYonetici.pdfGonder(
-                                        Path.of(
-                                                olay.veri().toString().trim()));
-
-                                durum = Durum.SONRASI;
-                                sonrakiIslemMesajiniGoster();
-
-                            } catch (Exception e) {
-                                System.out.println(
-                                        "[!] " + e.getMessage());
-
-                                durum = Durum.MENU;
-                                menuyuGoster();
-                            }
-                        }
-
-                        case SONRASI -> {
-                            if (giris.isEmpty()) {
-                                durum = Durum.MENU;
-                                menuyuGoster();
-
-                            } else if (giris.equals("0")) {
-                                calisiyor = false;
-
-                            } else {
-                                sonrakiIslemMesajiniGoster();
-                            }
-                        }
-                    }
-                }
+                olayiIsle(olay);
 
             } catch (InterruptedException e) {
+
                 Thread.currentThread().interrupt();
                 calisiyor = false;
             }
         }
     }
 
-    private void gonderimEngeliniGoster() {
-        System.out.println();
-        System.out.println(
-                "[!] Karşı istemci hazır değil. "
-                        + "Şu anda mesaj veya PDF gönderemezsiniz.");
+    private void olayiIsle(KonsolGirdiYonetici.Olay olay) {
+
+        if (olay.tur()
+                == KonsolGirdiYonetici.OlayTuru.KULLANICI_GIRDISI) {
+
+            girdiYonetici.girdiBekleniyor(false);
+            bekleyenOlaylariIsle();
+
+            if (calisiyor) {
+                kullaniciGirdisiniIsle((String) olay.veri());
+            }
+
+            return;
+        }
+
+        if (olay.tur()
+                == KonsolGirdiYonetici.OlayTuru.GIRDI_SONU) {
+
+            calisiyor = false;
+            return;
+        }
+
+        if (olay.tur()
+                == KonsolGirdiYonetici.OlayTuru.PEER_STATUS) {
+
+            if (girdiYonetici.girdiBekleniyor()) {
+
+                peerDurumunuGuncelle((String) olay.veri());
+                girdiYonetici.bekleyenOlaylariEkle(olay);
+
+            } else {
+
+                peerDurumunuIsle((String) olay.veri());
+
+                if (calisiyor
+                        && karsiHazirMi
+                        && durum == Durum.MENU) {
+
+                    menuyuGoster();
+                }
+            }
+
+            return;
+        }
+
+        if (olay.tur()
+                == KonsolGirdiYonetici.OlayTuru.BAGLANTI_KAPANDI) {
+
+            agOlayiniIsle(olay);
+            return;
+        }
+
+        if (girdiYonetici.girdiBekleniyor()) {
+            girdiYonetici.bekleyenOlaylariEkle(olay);
+        } else {
+            agOlayiniIsle(olay);
+        }
     }
 
-    private boolean konsolOlayiMi(OlayTuru tur) {
-        return tur == OlayTuru.GELEN_MESAJ
-                || tur == OlayTuru.GELEN_DOSYA
-                || tur == OlayTuru.HATA
-                || tur == OlayTuru.BAGLANTI_KAPANDI;
-    }
+    private void bekleyenOlaylariIsle() {
 
-    private void bekleyenOlaylariGoster() {
+        KonsolGirdiYonetici.Olay olay;
 
-        while (!bekleyenOlaylar.isEmpty() && calisiyor) {
+        while ((olay = girdiYonetici.bekleyenOlayiAl()) != null) {
 
-            KonsolOlayi olay = bekleyenOlaylar.pollFirst();
+            if (olay.tur()
+                    == KonsolGirdiYonetici.OlayTuru.PEER_STATUS) {
 
-            switch (olay.tur()) {
+                peerDurumunuIsle((String) olay.veri());
 
-                case GELEN_MESAJ -> {
-                    System.out.println();
-                    System.out.println("--------------------------------");
-                    System.out.println("GELEN MESAJ");
-                    System.out.println(
-                            "[" + hedefKimlik + "] " + olay.veri());
-                    System.out.println("--------------------------------");
-                }
+            } else {
 
-                case GELEN_DOSYA -> {
-                    System.out.println();
-                    System.out.println(
-                            "[" + hedefKimlik + "] PDF alındı.");
-                    System.out.println(
-                            ">>> Kaydedildi: " + olay.veri());
-                }
+                agOlayiniIsle(olay);
+            }
 
-                case HATA -> {
-                    System.out.println();
-                    System.out.println("[!] " + olay.veri());
-                }
-
-                case BAGLANTI_KAPANDI -> {
-                    System.out.println();
-                    System.out.println(
-                            "[!] Sunucu bağlantısı kapandı.");
-                    calisiyor = false;
-                }
-
-                default -> {
-                    // Diğer olaylar burada işlenmez.
-                }
+            if (!calisiyor) {
+                break;
             }
         }
     }
 
-    private void girdiOkumayiBaslat(Scanner scanner) {
+    private void agOlayiniIsle(KonsolGirdiYonetici.Olay olay) {
 
-        Thread okuyucu = new Thread(() -> {
-            try {
-                while (calisiyor && scanner.hasNextLine()) {
-                    olayEkle(
-                            OlayTuru.KULLANICI_GIRDISI,
-                            scanner.nextLine());
-                }
-            } finally {
-                olayEkle(OlayTuru.GIRDI_SONU, "");
+        switch (olay.tur()) {
+
+            case GELEN_MESAJ ->
+                    ciktiYonetici.gelenMesajiGoster(
+                            hedefKimlik,
+                            (String) olay.veri());
+
+            case GELEN_DOSYA ->
+                    ciktiYonetici.gelenDosyayiGoster(
+                            hedefKimlik,
+                            (Path) olay.veri());
+
+            case PDF_ACK ->
+                    pdfAckIsle((AktarimProtokolu.Ack) olay.veri());
+
+            case HATA ->
+                    ciktiYonetici.hataGoster(
+                            (String) olay.veri());
+
+            case BAGLANTI_KAPANDI -> {
+                ciktiYonetici.baglantiKapandi();
+                calisiyor = false;
             }
-        }, "istemci-konsol-girdi");
 
-        okuyucu.setDaemon(true);
-        okuyucu.start();
+            case PEER_STATUS ->
+                    peerDurumunuIsle((String) olay.veri());
+
+            default -> {
+                // Kullanıcı girdisi burada işlenmez.
+            }
+        }
+    }
+
+    private void pdfAckIsle(AktarimProtokolu.Ack ack) {
+
+        // Yalnızca bu istemcinin gönderdiği bir aktarımın ACK'si
+        // kabul edilir.
+        if (!beklenenAktarimlar.remove(ack.aktarimId())) {
+            return;
+        }
+
+        ciktiYonetici.pdfAckGoster(ack);
+    }
+
+    private void kullaniciGirdisiniIsle(String giris) {
+
+        if (giris.trim().equals("0")) {
+            calisiyor = false;
+            girdiYonetici.kapat();
+            return;
+        }
+
+        switch (durum) {
+
+            case MENU -> menuSeciminiIsle(giris);
+
+            case MESAJ_GIRISI -> mesajGonder(giris);
+
+            case PDF_YOLU -> pdfGonder(giris);
+
+            case SONRASI -> sonrakiIslemiIsle(giris);
+        }
+    }
+
+    private void menuSeciminiIsle(String secim) {
+
+        if (!karsiHazirMi) {
+            ciktiYonetici.gonderimEngellendi();
+            return;
+        }
+
+        switch (secim) {
+
+            case "1" -> {
+                durum = Durum.MESAJ_GIRISI;
+                ciktiYonetici.mesajIstegiGoster();
+                girdiYonetici.girdiBekleniyor(true);
+            }
+
+            case "2" -> {
+                durum = Durum.PDF_YOLU;
+                ciktiYonetici.pdfYoluIstegiGoster();
+                girdiYonetici.girdiBekleniyor(true);
+            }
+
+            default -> {
+                ciktiYonetici.gecersizSecim();
+                menuyuGoster();
+            }
+        }
+    }
+
+    private void mesajGonder(String metin) {
+
+        if (metin.isBlank()) {
+            ciktiYonetici.bosMesajUyarisi();
+            sonrakiIslemEkraniniGoster();
+            return;
+        }
+
+        if (!karsiHazirMi) {
+            ciktiYonetici.gonderimEngellendi();
+            sonrakiIslemEkraniniGoster();
+            return;
+        }
+
+        try {
+            mesajYonetici.metinGonder(metin);
+
+        } catch (IOException | GeneralSecurityException e) {
+
+            ciktiYonetici.hataGoster(
+                    "Mesaj gönderilemedi: " + e.getMessage());
+        }
+
+        sonrakiIslemEkraniniGoster();
+    }
+
+    private void pdfGonder(String yol) {
+
+        if (yol.isBlank()) {
+            ciktiYonetici.pdfYoluBosUyarisi();
+            sonrakiIslemEkraniniGoster();
+            return;
+        }
+
+        if (!karsiHazirMi) {
+            ciktiYonetici.gonderimEngellendi();
+            sonrakiIslemEkraniniGoster();
+            return;
+        }
+
+        try {
+            String aktarimId =
+                    dosyaYonetici.pdfGonder(Path.of(yol.trim()));
+
+            beklenenAktarimlar.add(aktarimId);
+
+            ciktiYonetici.pdfGonderimiBekleniyor();
+
+        } catch (IOException | GeneralSecurityException
+                 | RuntimeException e) {
+
+            ciktiYonetici.hataGoster(
+                    "PDF gönderilemedi: " + e.getMessage());
+        }
+
+        sonrakiIslemEkraniniGoster();
+    }
+
+    private void sonrakiIslemiIsle(String giris) {
+
+        if (giris.isBlank()) {
+            menuyuGoster();
+
+        } else {
+            ciktiYonetici.gecersizSecim();
+            sonrakiIslemEkraniniGoster();
+        }
+    }
+
+    private void sonrakiIslemEkraniniGoster() {
+
+        durum = Durum.SONRASI;
+
+        ciktiYonetici.sonrakiIslemIstegiGoster();
+        girdiYonetici.girdiBekleniyor(true);
     }
 
     private void menuyuGoster() {
 
-        System.out.println();
-        System.out.println("========== HABERLEŞME ==========");
-        System.out.println("İstemci: " + kimlik);
-        System.out.println("Hedef  : " + hedefKimlik);
-        System.out.println(
-                "Mod    : "
-                        + (mod == ClientConfig.Mod.GUVENLI
-                                ? "GÜVENLİ"
-                                : "GÜVENSİZ"));
-
-        System.out.println();
-
-        if (karsiHazirMi) {
-            System.out.println("Karşı istemci: HAZIR");
-            System.out.println("1 - Mesaj gönder");
-            System.out.println("2 - PDF gönder");
-        } else {
-            System.out.println("Karşı istemci: BEKLENİYOR");
-            System.out.println("Mesaj ve PDF gönderimi şu anda kapalı.");
+        if (!karsiHazirMi || !calisiyor) {
+            girdiYonetici.girdiBekleniyor(false);
+            return;
         }
 
-        System.out.println("0 - Çıkış");
-        System.out.println();
-        System.out.print("Seçiminiz: ");
+        durum = Durum.MENU;
+
+        ciktiYonetici.menuyuGoster(
+                kimlik,
+                hedefKimlik,
+                mod,
+                karsiHazirMi);
+
+        girdiYonetici.girdiBekleniyor(true);
     }
 
-    private void sonrakiIslemMesajiniGoster() {
-        System.out.println();
-        System.out.println("Menü için Enter, çıkış için 0:");
+    private void peerDurumunuGuncelle(String veri) {
+
+        try {
+            PeerDurum peerDurum = peerDurumunuCoz(veri);
+            karsiHazirMi = peerDurum.durum().equals("READY");
+
+        } catch (IllegalArgumentException e) {
+            karsiHazirMi = false;
+        }
+    }
+
+    private void peerDurumunuIsle(String veri) {
+
+        try {
+            PeerDurum peerDurum = peerDurumunuCoz(veri);
+
+            karsiHazirMi = peerDurum.durum().equals("READY");
+
+            ciktiYonetici.karsiDurumunuGoster(
+                    peerDurum.durum(),
+                    peerDurum.peer());
+
+        } catch (IllegalArgumentException e) {
+
+            karsiHazirMi = false;
+            ciktiYonetici.hataGoster(e.getMessage());
+        }
+    }
+
+    private PeerDurum peerDurumunuCoz(String veri) {
+
+        if (veri == null || veri.isBlank()) {
+            throw new IllegalArgumentException(
+                    "Karşı istemciden geçersiz durum bilgisi geldi.");
+        }
+
+        String durumBilgisi = null;
+        String peerBilgisi = null;
+
+        for (String parca : veri.split(";")) {
+
+            String[] alan = parca.split("=", 2);
+
+            if (alan.length != 2) {
+                continue;
+            }
+
+            if (alan[0].equals("STATUS")) {
+                durumBilgisi = alan[1];
+
+            } else if (alan[0].equals("PEER")) {
+                peerBilgisi = alan[1];
+            }
+        }
+
+        if (durumBilgisi == null
+                || peerBilgisi == null
+                || !peerBilgisi.equals(hedefKimlik)) {
+
+            throw new IllegalArgumentException(
+                    "Karşı istemci durum bilgisi doğrulanamadı.");
+        }
+
+        if (!durumBilgisi.equals("READY")
+                && !durumBilgisi.equals("WAITING")
+                && !durumBilgisi.equals("DISCONNECTED")) {
+
+            throw new IllegalArgumentException(
+                    "Geçersiz istemci durumu: " + durumBilgisi);
+        }
+
+        return new PeerDurum(durumBilgisi, peerBilgisi);
+    }
+
+    public void gelenMesaj(String mesaj) {
+
+        girdiYonetici.olayEkle(
+                KonsolGirdiYonetici.OlayTuru.GELEN_MESAJ,
+                mesaj);
+    }
+
+    public void gelenDosya(Path dosya) {
+
+        girdiYonetici.olayEkle(
+                KonsolGirdiYonetici.OlayTuru.GELEN_DOSYA,
+                dosya);
+    }
+
+    public void pdfAck(AktarimProtokolu.Ack ack) {
+
+        girdiYonetici.olayEkle(
+                KonsolGirdiYonetici.OlayTuru.PDF_ACK,
+                ack);
+    }
+
+    public void hata(String mesaj) {
+
+        girdiYonetici.olayEkle(
+                KonsolGirdiYonetici.OlayTuru.HATA,
+                mesaj);
+    }
+
+    public void baglantiKapandi() {
+
+        girdiYonetici.olayEkle(
+                KonsolGirdiYonetici.OlayTuru.BAGLANTI_KAPANDI,
+                null);
+    }
+
+    public void karsiDurumuGuncelle(String veri) {
+
+        girdiYonetici.olayEkle(
+                KonsolGirdiYonetici.OlayTuru.PEER_STATUS,
+                veri);
     }
 
     public void kapat() {
+
         calisiyor = false;
+        girdiYonetici.kapat();
     }
 }
