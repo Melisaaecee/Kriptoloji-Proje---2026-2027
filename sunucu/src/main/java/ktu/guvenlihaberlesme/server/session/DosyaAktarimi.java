@@ -12,7 +12,8 @@ import ktu.guvenlihaberlesme.server.routing.Yonlendirici;
 
 /**
  * Bir istemciden gelen dosya aktarımının kuralları:
- * karşı istemci hazır değilse aktarım hiç başlamaz (reddedilir), alıcı FILE_META'da
+ * karşı istemci hazır değilse aktarım hiç başlamaz (reddedilir), alıcı
+ * FILE_META'da
  * sabitlenir, reddedilen aktarımın parçaları sessizce atılır.
  */
 final class DosyaAktarimi {
@@ -22,8 +23,8 @@ final class DosyaAktarimi {
     private final Alici sahip;
     private final Supplier<String> etiket;
 
-    private Alici hedef;          // FILE_META'nın gittiği alıcı, aktarım boyunca sabit
-    private boolean reddedildi;   // aktarım reddedildi: parçalar ve bitiş sessizce atılır
+    private Alici hedef; // FILE_META'nın gittiği alıcı, aktarım boyunca sabit
+    private boolean reddedildi; // aktarım reddedildi: parçalar ve bitiş sessizce atılır
 
     DosyaAktarimi(DosyaAlici dosyaAlici, Yonlendirici yonlendirici, Alici sahip, Supplier<String> etiket) {
         this.dosyaAlici = dosyaAlici;
@@ -48,7 +49,8 @@ final class DosyaAktarimi {
         String ad = dosyaAlici.basla(kanal.coz(sifreliAd));
         System.out.println("[DOSYA] " + etiket.get() + ": Dosya aktarımı başladı (" + ad + ").");
 
-        // Alıcı burada sabitlenir: aktarım sırasında karşıya başka biri bağlansa bile parçalar ona gitmez.
+        // Alıcı burada sabitlenir: aktarım sırasında karşıya başka biri bağlansa bile
+        // parçalar ona gitmez.
         Alici karsi = yonlendirici.karsisi(sahip);
 
         if (yonlendirici.ilet(karsi, MessageType.FILE_META, ad.getBytes(StandardCharsets.UTF_8))) {
@@ -56,13 +58,17 @@ final class DosyaAktarimi {
             return true;
         }
 
-        // Karşı istemci tam bu sırada ayrıldı: aktarımı baştan iptal et, yarım dosyayı sil.
+        // Karşı istemci tam bu sırada ayrıldı: aktarımı baştan iptal et, yarım dosyayı
+        // sil.
         dosyaAlici.close();
         reddedildi = true;
         return false;
     }
 
-    /** Bir parça. false: karşı istemci aktarım sırasında ayrıldı (bir kez bildirilir). */
+    /**
+     * Bir parça. false: karşı istemci aktarım sırasında ayrıldı (bir kez
+     * bildirilir).
+     */
     boolean parca(Kanal kanal, byte[] sifreliVeri)
             throws IOException, GeneralSecurityException, DosyaHatasi {
 
@@ -76,7 +82,10 @@ final class DosyaAktarimi {
         return ilet(MessageType.FILE_CHUNK, parca);
     }
 
-    /** Aktarımın sonu. false: karşı istemci aktarım sırasında ayrıldı (bir kez bildirilir). */
+    /**
+     * Aktarımın sonu. false: karşı istemci aktarım sırasında ayrıldı (bir kez
+     * bildirilir).
+     */
     boolean bitir(Kanal kanal, byte[] sifreliVeri)
             throws IOException, GeneralSecurityException, DosyaHatasi {
 
@@ -85,7 +94,8 @@ final class DosyaAktarimi {
             return true;
         }
 
-        kanal.coz(sifreliVeri);
+        // FILE_END mesajının çözülen içeriğini sakla.
+        byte[] bitisVerisi = kanal.coz(sifreliVeri);
 
         DosyaAlici.Kayit kayit = dosyaAlici.bitir();
 
@@ -93,7 +103,9 @@ final class DosyaAktarimi {
         System.out.println("       Dosya yolu : " + kayit.yol());
         System.out.println("       Dosya boyutu: " + kayit.boyut() + " bayt");
 
-        boolean sorunsuz = ilet(MessageType.FILE_END, new byte[0]);
+        // FILE_END içeriğini boş veri yerine alıcıya ilet.
+        boolean sorunsuz = ilet(MessageType.FILE_END, bitisVerisi);
+
         hedef = null;
         return sorunsuz;
     }
@@ -108,7 +120,10 @@ final class DosyaAktarimi {
         return karsi != null && karsi.hazirMi();
     }
 
-    /** Sabitlenen alıcıya iletir. Alıcı gitmişse false döner ve alıcı bırakılır (bildirim tek sefer olur). */
+    /**
+     * Sabitlenen alıcıya iletir. Alıcı gitmişse false döner ve alıcı bırakılır
+     * (bildirim tek sefer olur).
+     */
     private boolean ilet(MessageType tip, byte[] veri) {
         Alici alici = hedef;
 
