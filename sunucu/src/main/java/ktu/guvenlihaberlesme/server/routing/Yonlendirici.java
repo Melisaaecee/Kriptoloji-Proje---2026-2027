@@ -89,7 +89,7 @@ public final class Yonlendirici {
             return true;
         } catch (GeneralSecurityException | IOException e) {
             // Alıcıdaki hata göndericiyi etkilemez; gönderen false ile haberdar olur.
-            System.out.println("[!] Alıcıya iletilemedi: " + e.getMessage());
+            System.out.println("[AĞ HATASI] Alıcıya veri iletilemedi: " + e.getMessage());
             return false;
         }
     }
