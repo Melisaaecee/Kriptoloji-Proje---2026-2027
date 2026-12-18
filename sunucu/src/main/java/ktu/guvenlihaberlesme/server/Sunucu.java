@@ -1,4 +1,5 @@
 
+
 package ktu.guvenlihaberlesme.server;
 
 import java.io.IOException;
@@ -49,9 +50,6 @@ public class Sunucu {
                 Path.of("kimlik/sunucu-mldsa.key"),
                 Path.of("kimlik/sunucu-mldsa.pub"));
 
-        System.out.println("[+] ML-DSA-65 sunucu kimliği yüklendi. Parmak izi: "
-        + sunucuKimligi.publicKey().fingerprint());
-
         Yonlendirici yonlendirici = new Yonlendirici();
 
         // Tüm oturumlar aynı AES şifreleyicisini kullanır.
@@ -60,13 +58,37 @@ public class Sunucu {
 
         try (ServerSocket ss = new ServerSocket(ayarlar.port())) {
 
-            System.out.println("Sunucu " + ayarlar.port()
-                    + " portunda dinliyor (en fazla "
-                    + Yonlendirici.KAPASITE + " istemci)...");
+            // Sunucu başlangıç bilgileri
+            System.out.println();
+            System.out.println("==================================================");
+            System.out.println("             GÜVENLİ HABERLEŞME SUNUCUSU");
+            System.out.println("==================================================");
 
-            System.out.println("AES: " + ayarlar.aes() + " (CBC, PKCS7)");
+            System.out.println();
+            System.out.println("[ KİMLİK DOĞRULAMA ]");
+            System.out.println("  Algoritma : ML-DSA-65");
+            System.out.println("  Durum     : Başarılı");
+            System.out.println("  Parmak İzi: "
+                    + sunucuKimligi.publicKey().fingerprint());
 
+            System.out.println();
+            System.out.println("[ SUNUCU YAPILANDIRMASI ]");
+            System.out.println("  Durum          : Çalışıyor");
+            System.out.println("  Port           : " + ayarlar.port());
+            System.out.println("  İstemci Limiti : " + Yonlendirici.KAPASITE);
+            System.out.println("  AES            : " + ayarlar.aes());
+            System.out.println("  Mod            : CBC");
+            System.out.println("  Dolgulama      : PKCS7");
+
+            System.out.println();
+            System.out.println("[ BAĞLANTI ADRESLERİ ]");
             adresleriYazdir(ayarlar.port());
+
+            System.out.println();
+            System.out.println("==================================================");
+            System.out.println("       İSTEMCİLERDEN BAĞLANTI BEKLENİYOR");
+            System.out.println("==================================================");
+            System.out.println();
 
             int sayac = 1;
 
@@ -101,8 +123,7 @@ public class Sunucu {
                             "oturum-" + oturum.id()).start();
 
                 } catch (IOException e) {
-                    System.out.println(
-                            "[!] Bağlantı hazırlanamadı: " + e.getMessage());
+                    System.out.println("[HATA] Bağlantı hazırlanamadı: " + e.getMessage());
 
                     try {
                         soket.close();
@@ -112,11 +133,12 @@ public class Sunucu {
             }
 
         } catch (BindException e) {
-            System.err.println(
-                    "Port " + ayarlar.port() + " açılamadı: " + e.getMessage());
-
-            System.err.println(
-                    "Başka bir sunucu çalışıyor olabilir ya da port başka bir program tarafından kullanılıyor.");
+            System.err.println();
+            System.err.println("[ HATA ]");
+            System.err.println("Port " + ayarlar.port() + " açılamadı.");
+            System.err.println("Başka bir sunucu çalışıyor olabilir "
+                    + "ya da port başka bir program tarafından kullanılıyor.");
+            System.err.println("Ayrıntı: " + e.getMessage());
         }
     }
 
@@ -145,8 +167,7 @@ public class Sunucu {
 
                     if (adres instanceof Inet4Address) {
                         System.out.println(
-                                "  istemciler bağlanabilir: "
-                                + adres.getHostAddress()
+                                "  " + adres.getHostAddress()
                                 + ":" + port
                                 + "  (" + ag.getDisplayName() + ")");
                     }
@@ -155,7 +176,7 @@ public class Sunucu {
 
         } catch (SocketException e) {
             System.out.println(
-                    "  (ağ adresleri okunamadı: " + e.getMessage() + ")");
+                    "  Ağ adresleri okunamadı: " + e.getMessage());
         }
     }
 }
