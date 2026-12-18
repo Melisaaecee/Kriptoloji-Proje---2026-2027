@@ -1,4 +1,3 @@
-
 package ktu.guvenlihaberlesme.server.session;
 
 import java.io.BufferedInputStream;
@@ -20,8 +19,16 @@ import ktu.guvenlihaberlesme.protocol.MessageType;
 import ktu.guvenlihaberlesme.server.file.DosyaAlici;
 import ktu.guvenlihaberlesme.server.file.DosyaHatasi;
 import ktu.guvenlihaberlesme.server.routing.Alici;
+import ktu.guvenlihaberlesme.server.routing.PeerDurumu;
 import ktu.guvenlihaberlesme.server.routing.Yonlendirici;
 
+/**
+ * Tek istemcinin bağlantısı: mesajları okur, tipine göre ilgili parçaya dağıtır.
+ *
+ * <p>Karşı istemci hazır değilken gelen TEXT_MSG ve FILE_META reddedilir (ERROR);
+ * reddedilen dosya aktarımının parçaları sessizce atılır. Hazır olma ve ayrılma
+ * durumları PEER_STATUS ile bildirilir.
+ */
 public final class Oturum implements Runnable, Alici {
 
     private static final String IMZA_BAGLAMI =
@@ -48,6 +55,7 @@ public final class Oturum implements Runnable, Alici {
     private boolean elSikismaSuruyor = true;
 
     private Alici dosyaHedefi;
+    private boolean dosyaReddedildi;
 
     public Oturum(
             int id,
@@ -89,8 +97,7 @@ public final class Oturum implements Runnable, Alici {
     }
 
     public void reddet(String sebep) {
-        System.out.println(
-                "[!] Bağlantı " + id + " reddedildi: " + sebep);
+        System.out.println("[!] Bağlantı " + id + " reddedildi: " + sebep);
 
         hataGonder(sebep);
 
@@ -114,9 +121,7 @@ public final class Oturum implements Runnable, Alici {
     }
 
     @Override
-    public void gonderDuz(
-            MessageType tip,
-            byte[] duzVeri)
+    public void gonderDuz(MessageType tip, byte[] duzVeri)
             throws GeneralSecurityException, IOException {
 
         try {
@@ -127,24 +132,31 @@ public final class Oturum implements Runnable, Alici {
         }
     }
 
-    private synchronized void gonder(
-            MessageType tip,
-            byte[] veri) throws IOException {
+    /** Karşı istemcinin durumunu PEER_STATUS ile bildirir. Düz gider (ERROR ve ACK gibi). */
+    @Override
+    public void karsiDurumuBildir(PeerDurumu durum) {
+        String veri = "STATUS=" + durum + ";PEER=" + karsiKimlik;
 
+        try {
+            gonder(MessageType.PEER_STATUS, veri.getBytes(StandardCharsets.UTF_8));
+            System.out.println("[" + etiket() + "] karşı istemci durumu bildirildi: " + durum);
+
+        } catch (IOException e) {
+            System.out.println("[" + etiket() + "] durum bildirilemedi: " + e.getMessage());
+            kapat(); // bozuk bağlantı: okuma thread'i temizliği yapar
+        }
+    }
+
+    private synchronized void gonder(MessageType tip, byte[] veri) throws IOException {
         Cerceve.yaz(out, tip, veri);
     }
 
     private void hataGonder(String mesaj) {
         try {
-            gonder(
-                    MessageType.ERROR,
-                    mesaj.getBytes(StandardCharsets.UTF_8));
+            gonder(MessageType.ERROR, mesaj.getBytes(StandardCharsets.UTF_8));
 
         } catch (IOException e) {
-            System.out.println(
-                    "[" + etiket()
-                    + "] hata mesajı gönderilemedi: "
-                    + e.getMessage());
+            System.out.println("[" + etiket() + "] hata mesajı gönderilemedi: " + e.getMessage());
         }
     }
 
@@ -162,9 +174,7 @@ public final class Oturum implements Runnable, Alici {
     @Override
     public void run() {
 
-        System.out.println(
-                "[+] " + etiket()
-                + " bağlandı: " + socket.getRemoteSocketAddress());
+        System.out.println("[+] " + etiket() + " bağlandı: " + socket.getRemoteSocketAddress());
 
         try {
             while (!bitti) {
@@ -176,38 +186,29 @@ public final class Oturum implements Runnable, Alici {
             // İstemci bağlantıyı kapattı.
 
         } catch (SocketTimeoutException e) {
-            System.out.println(
-                    "[" + etiket() + "] el sıkışma zaman aşımına uğradı");
-
+            System.out.println("[" + etiket() + "] el sıkışma zaman aşımına uğradı");
             hataGonder("El sıkışma zaman aşımı");
 
         } catch (IOException e) {
-            System.out.println(
-                    "[" + etiket() + "] G/Ç hatası: " + e.getMessage());
+            System.out.println("[" + etiket() + "] G/Ç hatası: " + e.getMessage());
 
         } catch (ProtokolHatasi | DosyaHatasi e) {
-            System.out.println(
-                    "[" + etiket() + "] protokol hatası: " + e.getMessage());
-
+            System.out.println("[" + etiket() + "] protokol hatası: " + e.getMessage());
             hataGonder(e.getMessage());
 
         } catch (GeneralSecurityException e) {
-            System.out.println(
-                    "[" + etiket() + "] güvenlik hatası: " + e);
-
+            System.out.println("[" + etiket() + "] güvenlik hatası: " + e);
             hataGonder("Güvenlik hatası");
 
         } catch (RuntimeException e) {
-            System.out.println(
-                    "[" + etiket() + "] hata: " + e);
+            System.out.println("[" + etiket() + "] hata: " + e);
 
         } finally {
-            yonlendirici.cikar(this);
+            yonlendirici.cikar(this); // hazırdıysa karşıya DISCONNECTED bildirir
             dosyaAlici.close();
             kapat();
 
-            System.out.println(
-                    "[-] " + etiket() + " ayrıldı");
+            System.out.println("[-] " + etiket() + " ayrıldı");
         }
     }
 
@@ -231,16 +232,14 @@ public final class Oturum implements Runnable, Alici {
 
             case KEX_PAYLOAD -> anahtarTamamla(m.veri());
 
-            case TEXT_MSG -> metin(coz(m.veri()));
+            // Veri, karşı hazır mı kontrolünden sonra çözülür (reddedilen istek çözülmez).
+            case TEXT_MSG -> metin(m.veri());
 
-            case FILE_META -> dosyaBasla(coz(m.veri()));
+            case FILE_META -> dosyaBasla(m.veri());
 
-            case FILE_CHUNK -> dosyaParca(coz(m.veri()));
+            case FILE_CHUNK -> dosyaParca(m.veri());
 
-            case FILE_END -> {
-                coz(m.veri());
-                dosyaBitir();
-            }
+            case FILE_END -> dosyaBitir(m.veri());
 
             case DISCONNECT -> bitti = true;
 
@@ -249,17 +248,23 @@ public final class Oturum implements Runnable, Alici {
         }
     }
 
-    private byte[] coz(byte[] veri)
-            throws ProtokolHatasi, GeneralSecurityException {
-
-        Kanal k = kanal;
-
-        if (k == null) {
+    private void kanalKontrol() throws ProtokolHatasi {
+        if (kanal == null) {
             throw new ProtokolHatasi(
                     "Önce HELLO ve anahtar kurulumu tamamlanmalı");
         }
+    }
 
-        return k.coz(veri);
+    private byte[] coz(byte[] veri)
+            throws ProtokolHatasi, GeneralSecurityException {
+
+        kanalKontrol();
+        return kanal.coz(veri);
+    }
+
+    private boolean karsiHazirMi() {
+        Alici karsi = yonlendirici.karsisi(this);
+        return karsi != null && karsi.hazirMi();
     }
 
     private void hello(byte[] veri)
@@ -287,6 +292,7 @@ public final class Oturum implements Runnable, Alici {
 
         if (!hello.guvenli()) {
             kanal = Kanal.duz();
+            yonlendirici.hazirOldu(this);
             return;
         }
 
@@ -296,30 +302,15 @@ public final class Oturum implements Runnable, Alici {
         byte[] kexVerisi = kurulum.baslat();
 
         // KEX verisini ve oturum bilgilerini ML-DSA-65 ile imzala.
-        byte[] imzaliMesaj = imzaliKexMesaji(
-                veri,
-                hello,
-                kexVerisi);
+        byte[] imzaliMesaj = imzaliKexMesaji(veri, hello, kexVerisi);
 
         // İstemciye imzalı KEX_INIT gönder.
         gonder(MessageType.KEX_INIT, imzaliMesaj);
     }
 
     /**
-     * İmzalanan veri:
-     *
-     * - Protokol bağlamı
-     * - Anahtar değişimi yöntemi
-     * - Sunucu tarafından atanan istemci kimliği
-     * - Karşı istemci kimliği
-     * - İstemcinin gönderdiği ham HELLO verisi
-     * - Sunucunun geçici KEX açık anahtar verisi
-     *
-     * Dönüş biçimi:
-     * [4 byte KEX uzunluğu]
-     * [KEX verisi]
-     * [4 byte imza uzunluğu]
-     * [ML-DSA-65 imzası]
+     * İmzalanan veri: protokol bağlamı, yöntem, iki kimlik, istemcinin ham HELLO verisi ve KEX verisi.
+     * Dönüş biçimi: [4 bayt KEX uzunluğu][KEX verisi][4 bayt imza uzunluğu][ML-DSA-65 imzası].
      */
     private byte[] imzaliKexMesaji(
             byte[] helloVerisi,
@@ -327,11 +318,9 @@ public final class Oturum implements Runnable, Alici {
             byte[] kexVerisi)
             throws IOException, GeneralSecurityException {
 
-        ByteArrayOutputStream transcriptBuffer =
-                new ByteArrayOutputStream();
+        ByteArrayOutputStream transcriptBuffer = new ByteArrayOutputStream();
 
-        try (DataOutputStream transcript =
-                new DataOutputStream(transcriptBuffer)) {
+        try (DataOutputStream transcript = new DataOutputStream(transcriptBuffer)) {
 
             transcript.writeUTF(IMZA_BAGLAMI);
             transcript.writeUTF(hello.yontem().name());
@@ -348,18 +337,15 @@ public final class Oturum implements Runnable, Alici {
         byte[] imzalanacakVeri = transcriptBuffer.toByteArray();
 
         // Aynı ServerIdentity nesnesi birden fazla oturumda kullanılıyor.
-        // Eş zamanlı imzalama ihtimaline karşı erişimi senkronize ediyoruz.
         byte[] imza;
 
         synchronized (sunucuKimligi) {
             imza = sunucuKimligi.sign(imzalanacakVeri);
         }
 
-        ByteArrayOutputStream sonucBuffer =
-                new ByteArrayOutputStream();
+        ByteArrayOutputStream sonucBuffer = new ByteArrayOutputStream();
 
-        try (DataOutputStream sonuc =
-                new DataOutputStream(sonucBuffer)) {
+        try (DataOutputStream sonuc = new DataOutputStream(sonucBuffer)) {
 
             sonuc.writeInt(kexVerisi.length);
             sonuc.write(kexVerisi);
@@ -380,8 +366,7 @@ public final class Oturum implements Runnable, Alici {
             throw new ProtokolHatasi("Beklenmeyen KEX_PAYLOAD");
         }
 
-        AnahtarKurulumu.Sonuc sonuc =
-                kurulum.tamamla(istemciMesaji);
+        AnahtarKurulumu.Sonuc sonuc = kurulum.tamamla(istemciMesaji);
 
         AnahtarKurulumu.Olcum o = sonuc.olcum();
 
@@ -400,29 +385,55 @@ public final class Oturum implements Runnable, Alici {
         gonder(MessageType.ACK, new byte[0]);
 
         kanal = Kanal.aes(sifreleyici, sonuc.anahtar());
+
+        // ACK'den sonra: istemci anahtar kurulumunu bitirmeden durum mesajı almaz.
+        yonlendirici.hazirOldu(this);
     }
 
-    private void metin(byte[] duz) {
+    private void metin(byte[] sifreliVeri)
+            throws ProtokolHatasi, GeneralSecurityException {
+
+        kanalKontrol();
+
+        if (!karsiHazirMi()) {
+            karsiYokBildir("metin");
+            return;
+        }
+
+        byte[] duz = coz(sifreliVeri);
 
         System.out.println(
                 "[" + etiket() + "] metin: "
                 + new String(duz, StandardCharsets.UTF_8));
 
-        if (!yonlendirici.digerineIlet(
-                this, MessageType.TEXT_MSG, duz)) {
-
-            karsiYokBildir();
+        if (!yonlendirici.digerineIlet(this, MessageType.TEXT_MSG, duz)) {
+            // Karşı istemci tam bu sırada ayrılmış olabilir.
+            karsiYokBildir("metin");
         }
     }
 
-    private void dosyaBasla(byte[] adBaytlari)
-            throws IOException, DosyaHatasi {
+    private void dosyaBasla(byte[] sifreliAd)
+            throws IOException,
+            ProtokolHatasi,
+            GeneralSecurityException,
+            DosyaHatasi {
 
-        String ad = dosyaAlici.basla(adBaytlari);
+        kanalKontrol();
+        dosyaHedefi = null;
 
-        System.out.println(
-                "[" + etiket() + "] dosya geliyor: " + ad);
+        if (!karsiHazirMi()) {
+            dosyaReddedildi = true;
+            karsiYokBildir("dosya");
+            return;
+        }
 
+        dosyaReddedildi = false;
+
+        String ad = dosyaAlici.basla(coz(sifreliAd));
+
+        System.out.println("[" + etiket() + "] dosya geliyor: " + ad);
+
+        // Alıcı burada sabitlenir: aktarım sırasında karşıya başka biri bağlansa bile parçalar ona gitmez.
         Alici karsi = yonlendirici.karsisi(this);
 
         if (yonlendirici.ilet(
@@ -433,24 +444,41 @@ public final class Oturum implements Runnable, Alici {
             dosyaHedefi = karsi;
 
         } else {
-            dosyaHedefi = null;
-            karsiYokBildir();
-
-            System.out.println(
-                    "[" + etiket()
-                    + "] dosya sadece sunucuya kaydedilecek.");
+            // Karşı istemci tam bu sırada ayrıldı: aktarımı baştan iptal et, yarım dosyayı sil.
+            dosyaAlici.close();
+            dosyaReddedildi = true;
+            karsiYokBildir("dosya");
         }
     }
 
-    private void dosyaParca(byte[] parca)
-            throws IOException, DosyaHatasi {
+    private void dosyaParca(byte[] sifreliVeri)
+            throws IOException,
+            ProtokolHatasi,
+            GeneralSecurityException,
+            DosyaHatasi {
+
+        if (dosyaReddedildi) {
+            return; // Reddedilen aktarımın parçaları sessizce atılır.
+        }
+
+        byte[] parca = coz(sifreliVeri);
 
         dosyaAlici.yaz(parca);
         dosyayiIlet(MessageType.FILE_CHUNK, parca);
     }
 
-    private void dosyaBitir()
-            throws IOException, DosyaHatasi {
+    private void dosyaBitir(byte[] sifreliVeri)
+            throws IOException,
+            ProtokolHatasi,
+            GeneralSecurityException,
+            DosyaHatasi {
+
+        if (dosyaReddedildi) {
+            dosyaReddedildi = false;
+            return;
+        }
+
+        coz(sifreliVeri);
 
         DosyaAlici.Kayit kayit = dosyaAlici.bitir();
 
@@ -476,8 +504,7 @@ public final class Oturum implements Runnable, Alici {
             dosyaHedefi = null;
 
             System.out.println(
-                    "[" + etiket()
-                    + "] karşı istemci aktarım sırasında ayrıldı.");
+                    "[" + etiket() + "] karşı istemci aktarım sırasında ayrıldı.");
 
             hataGonder(
                     "Karşı istemci aktarım sırasında ayrıldı; "
@@ -485,12 +512,12 @@ public final class Oturum implements Runnable, Alici {
         }
     }
 
-    private void karsiYokBildir() {
+    private void karsiYokBildir(String ne) {
 
         System.out.println(
-                "[!] Karşı istemci bağlı değil ya da hazır değil.");
+                "[" + etiket() + "] " + ne
+                + " reddedildi: karşı istemci hazır değil.");
 
-        hataGonder(
-                "Karşı istemci bağlı değil ya da hazır değil");
+        hataGonder("Karşı istemci hazır değil; " + ne + " gönderilemez");
     }
 }
