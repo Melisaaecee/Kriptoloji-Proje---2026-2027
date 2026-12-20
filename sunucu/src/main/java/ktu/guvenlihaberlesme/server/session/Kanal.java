@@ -1,41 +1,62 @@
+
 package ktu.guvenlihaberlesme.server.session;
 
 import java.security.GeneralSecurityException;
-import ktu.guvenlihaberlesme.crypto.aes.MesajSifreleyici;
+import java.util.Objects;
 
-/** Bir istemciyle konuşurken verinin nasıl şifrelenip çözüleceği. */
+import ktu.guvenlihaberlesme.crypto.kanal.GuvenliKanal;
+import ktu.guvenlihaberlesme.protocol.MessageType;
+
+/**
+ * Bir istemciyle konuşurken verinin nasıl şifrelenip çözüleceğini tanımlar.
+ */
 interface Kanal {
 
-    byte[] sifrele(byte[] duz) throws GeneralSecurityException;
+    byte[] sifrele(MessageType tip, byte[] duz)
+            throws GeneralSecurityException;
 
-    byte[] coz(byte[] veri) throws GeneralSecurityException;
+    byte[] coz(MessageType tip, byte[] veri)
+            throws GeneralSecurityException;
 
-    /** Güvensiz mod: veri olduğu gibi gider. */
+    /**
+     * Güvensiz mod: veri olduğu gibi gider.
+     */
     static Kanal duz() {
         return new Kanal() {
+
             @Override
-            public byte[] sifrele(byte[] duz) {
+            public byte[] sifrele(MessageType tip, byte[] duz) {
                 return duz;
             }
 
             @Override
-            public byte[] coz(byte[] veri) {
+            public byte[] coz(MessageType tip, byte[] veri) {
                 return veri;
             }
         };
     }
 
-    /** Güvenli mod: bu istemciye özel anahtarla şifrelenir. */
-    static Kanal aes(MesajSifreleyici sifreleyici, byte[] anahtar) {
+    /**
+     * Güvenli mod: GuvenliKanal üzerinden şifreleme ve doğrulama yapar.
+     */
+    static Kanal guvenli(GuvenliKanal guvenliKanal) {
+
+        Objects.requireNonNull(guvenliKanal, "guvenliKanal");
+
         return new Kanal() {
+
             @Override
-            public byte[] sifrele(byte[] duz) throws GeneralSecurityException {
-                return sifreleyici.encrypt(anahtar, duz);
+            public byte[] sifrele(MessageType tip, byte[] duz)
+                    throws GeneralSecurityException {
+
+                return guvenliKanal.sifrele(tip, duz);
             }
 
             @Override
-            public byte[] coz(byte[] veri) throws GeneralSecurityException {
-                return sifreleyici.decrypt(anahtar, veri);
+            public byte[] coz(MessageType tip, byte[] veri)
+                    throws GeneralSecurityException {
+
+                return guvenliKanal.coz(tip, veri);
             }
         };
     }

@@ -7,11 +7,13 @@ import java.io.DataInputStream;
 import java.io.DataOutputStream;
 import java.io.EOFException;
 import java.io.IOException;
+import java.io.ByteArrayInputStream;
+import java.util.UUID;
 import java.net.Socket;
 import java.net.SocketTimeoutException;
 import java.nio.charset.StandardCharsets;
 import java.security.GeneralSecurityException;
-import ktu.guvenlihaberlesme.crypto.aes.MesajSifreleyici;
+
 import ktu.guvenlihaberlesme.crypto.sig.ServerIdentity;
 import ktu.guvenlihaberlesme.protocol.Cerceve;
 import ktu.guvenlihaberlesme.protocol.MessageType;
@@ -22,10 +24,12 @@ import ktu.guvenlihaberlesme.server.routing.PeerDurumu;
 import ktu.guvenlihaberlesme.server.routing.Yonlendirici;
 
 /**
- * Tek istemcinin bağlantısı: mesajları okur ve tipine göre ilgili parçaya dağıtır.
+ * Tek istemcinin bağlantısı: mesajları okur ve tipine göre ilgili parçaya
+ * dağıtır.
  * El sıkışma {@link ElSikisma}, dosya aktarımı {@link DosyaAktarimi} içindedir.
  *
- * <p>Karşı istemci hazır değilken gelen TEXT_MSG ve FILE_META reddedilir (ERROR).
+ * <p>
+ * Karşı istemci hazır değilken gelen TEXT_MSG ve FILE_META reddedilir (ERROR).
  * Hazır olma ve ayrılma durumları PEER_STATUS ile karşı tarafa bildirilir.
  */
 public final class Oturum implements Runnable, Alici {
@@ -48,7 +52,6 @@ public final class Oturum implements Runnable, Alici {
             int id,
             Socket socket,
             Yonlendirici yonlendirici,
-            MesajSifreleyici sifreleyici,
             OturumAyarlari ayarlar,
             ServerIdentity sunucuKimligi) throws IOException {
 
@@ -63,10 +66,13 @@ public final class Oturum implements Runnable, Alici {
 
         this.yonlendirici = yonlendirici;
 
-        this.elSikisma = new ElSikisma(this::gonder, sifreleyici, sunucuKimligi);
+        this.elSikisma = new ElSikisma(this::gonder, sunucuKimligi);
 
         this.dosyaAktarimi = new DosyaAktarimi(
-                new DosyaAlici(ayarlar.kayitKlasoru(), id, ayarlar.azamiDosyaBoyutu()),
+                new DosyaAlici(
+                        ayarlar.kayitKlasoru(),
+                        id,
+                        ayarlar.azamiDosyaBoyutu()),
                 yonlendirici,
                 this,
                 this::etiket);
@@ -113,34 +119,56 @@ public final class Oturum implements Runnable, Alici {
         return elSikisma.tamam();
     }
 
+    /**
+     * Karşı istemciye gönderilecek veri bu oturumun anahtarıyla şifrelenir.
+     *
+     * Şifreleme ve çerçeve yazımı aynı kilit altında yapılır.
+     * Böylece sıra numarası ile TCP gönderim sırası birbirinden kopmaz.
+     */
     @Override
-    public void gonderDuz(MessageType tip, byte[] duzVeri)
+    public synchronized void gonderDuz(MessageType tip, byte[] duzVeri)
             throws GeneralSecurityException, IOException {
 
         try {
-            gonder(tip, elSikisma.kanal().sifrele(duzVeri));
+            Kanal kanal = elSikisma.kanal();
+
+            if (kanal == null) {
+                throw new GeneralSecurityException(
+                        "Güvenli kanal henüz kurulmadı");
+            }
+
+            byte[] sifreliVeri = kanal.sifrele(tip, duzVeri);
+
+            gonder(tip, sifreliVeri);
+
         } catch (IOException e) {
             kapat();
             throw e;
         }
     }
 
-    /** Karşı istemcinin durumunu PEER_STATUS ile bildirir. Düz gider (ERROR ve ACK gibi). */
+    /**
+     * Karşı istemcinin durumunu PEER_STATUS ile bildirir.
+     * Mevcut protokol tasarımında düz gönderilir.
+     */
     @Override
     public void karsiDurumuBildir(PeerDurumu durum) {
         String veri = "STATUS=" + durum + ";PEER=" + karsiKimlik;
 
         try {
-            gonder(MessageType.PEER_STATUS, veri.getBytes(StandardCharsets.UTF_8));
+            gonder(
+                    MessageType.PEER_STATUS,
+                    veri.getBytes(StandardCharsets.UTF_8));
+
             System.out.println(
                     "[DURUM] " + etiket()
-                    + ": Karşı istemci durumu bildirildi (" + durum + ").");
+                            + ": Karşı istemci durumu bildirildi (" + durum + ").");
 
         } catch (IOException e) {
             System.out.println(
                     "[HATA] " + etiket()
-                    + ": Durum bildirilemedi: " + e.getMessage());
-            kapat(); // bozuk bağlantı: okuma thread'i temizliği yapar
+                            + ": Durum bildirilemedi: " + e.getMessage());
+            kapat();
         }
     }
 
@@ -151,12 +179,11 @@ public final class Oturum implements Runnable, Alici {
     @Override
     public void run() {
 
-
         System.out.println();
 
         System.out.println(
                 "[BAĞLANTI] " + etiket()
-                + " bağlandı: " + socket.getRemoteSocketAddress());
+                        + " bağlandı: " + socket.getRemoteSocketAddress());
 
         try {
             while (!bitti) {
@@ -170,33 +197,33 @@ public final class Oturum implements Runnable, Alici {
         } catch (SocketTimeoutException e) {
             System.out.println(
                     "[ZAMAN AŞIMI] " + etiket()
-                    + ": El sıkışma zaman aşımına uğradı.");
+                            + ": El sıkışma zaman aşımına uğradı.");
             hataGonder("El sıkışma zaman aşımı");
 
         } catch (IOException e) {
             System.out.println(
                     "[AĞ HATASI] " + etiket()
-                    + ": " + e.getMessage());
+                            + ": " + e.getMessage());
 
         } catch (ProtokolHatasi | DosyaHatasi e) {
             System.out.println(
                     "[PROTOKOL HATASI] " + etiket()
-                    + ": " + e.getMessage());
+                            + ": " + e.getMessage());
             hataGonder(e.getMessage());
 
         } catch (GeneralSecurityException e) {
             System.out.println(
                     "[GÜVENLİK HATASI] " + etiket()
-                    + ": " + e);
+                            + ": " + e);
             hataGonder("Güvenlik hatası");
 
         } catch (RuntimeException e) {
             System.out.println(
                     "[BEKLENMEYEN HATA] " + etiket()
-                    + ": " + e);
+                            + ": " + e);
 
         } finally {
-            yonlendirici.cikar(this); // hazırdıysa karşıya DISCONNECTED bildirir
+            yonlendirici.cikar(this);
             dosyaAktarimi.kapat();
             kapat();
 
@@ -232,7 +259,6 @@ public final class Oturum implements Runnable, Alici {
                 hazirsaBildir();
             }
 
-            // Veri, karşı hazır mı kontrolünden sonra çözülür (reddedilen istek çözülmez).
             case TEXT_MSG -> metin(m.veri());
 
             case FILE_META -> {
@@ -241,9 +267,15 @@ public final class Oturum implements Runnable, Alici {
                 }
             }
 
-            case FILE_CHUNK -> aktarimSonucu(dosyaAktarimi.parca(kanalGerekli(), m.veri()));
+            case FILE_CHUNK ->
+                    aktarimSonucu(
+                            dosyaAktarimi.parca(kanalGerekli(), m.veri()));
 
-            case FILE_END -> aktarimSonucu(dosyaAktarimi.bitir(kanalGerekli(), m.veri()));
+            case FILE_END ->
+                    aktarimSonucu(
+                            dosyaAktarimi.bitir(kanalGerekli(), m.veri()));
+
+            case ACK -> ack(m.veri());
 
             case DISCONNECT -> bitti = true;
 
@@ -256,7 +288,7 @@ public final class Oturum implements Runnable, Alici {
     // Metin ve durum
     // ---------------------------------------------------------------------
 
-    /** Kanal kurulduysa karşı istemciye ve kendisine durumu bildirtir. */
+    /** Kanal kurulduysa karşı istemciye ve kendisine durumu bildirir. */
     private void hazirsaBildir() {
         if (elSikisma.tamam()) {
             yonlendirici.hazirOldu(this);
@@ -268,21 +300,80 @@ public final class Oturum implements Runnable, Alici {
 
         Kanal kanal = kanalGerekli();
 
+        // Önce mesajı çöz ve sıra numarasını doğrula.
+        byte[] duz = kanal.coz(MessageType.TEXT_MSG, sifreliVeri);
+
+        // Karşı istemci hazır değilse doğrulanmış mesajı kullanmadan reddet.
         if (!karsiHazirMi()) {
             karsiYokBildir("metin");
             return;
         }
 
-        byte[] duz = kanal.coz(sifreliVeri);
-
         System.out.println(
                 "[MESAJ] " + etiket()
-                + ": Alınan metin: "
-                + new String(duz, StandardCharsets.UTF_8));
+                        + ": Alınan metin: "
+                        + new String(duz, StandardCharsets.UTF_8));
 
-        if (!yonlendirici.digerineIlet(this, MessageType.TEXT_MSG, duz)) {
-            // Karşı istemci tam bu sırada ayrılmış olabilir.
+        if (!yonlendirici.digerineIlet(
+                this,
+                MessageType.TEXT_MSG,
+                duz)) {
+
             karsiYokBildir("metin");
+        }
+    }
+
+    /**
+     * Alıcı istemciden gelen dosya aktarım onayını işler.
+     * ACK, gönderen istemciye kendi oturum anahtarıyla yeniden şifrelenerek
+     * iletilir.
+     */
+    private void ack(byte[] sifreliVeri)
+            throws IOException, GeneralSecurityException, ProtokolHatasi {
+
+        byte[] duzVeri = kanalGerekli().coz(
+                MessageType.ACK,
+                sifreliVeri);
+
+        UUID aktarimId;
+        boolean basarili;
+        String mesaj;
+
+        try (DataInputStream dis = new DataInputStream(
+                new ByteArrayInputStream(duzVeri))) {
+
+            try {
+                aktarimId = UUID.fromString(dis.readUTF());
+            } catch (IllegalArgumentException e) {
+                throw new ProtokolHatasi(
+                        "ACK aktarım UUID değeri geçersiz");
+            }
+
+            basarili = dis.readBoolean();
+            mesaj = dis.readUTF();
+
+            if (dis.available() != 0) {
+                throw new ProtokolHatasi(
+                        "ACK mesajında fazladan veri var");
+            }
+        }
+
+        boolean iletildi = yonlendirici.aktarimOnayla(
+                aktarimId,
+                this,
+                duzVeri);
+
+        if (iletildi) {
+            System.out.println(
+                    "[DOSYA ACK] " + etiket()
+                            + ": ACK alındı. Aktarım: " + aktarimId
+                            + ", Başarılı: " + basarili
+                            + ", Mesaj: " + mesaj);
+        } else {
+            System.out.println(
+                    "[DOSYA ACK] " + etiket()
+                            + ": Geçersiz veya yönlendirilemeyen ACK. Aktarım: "
+                            + aktarimId);
         }
     }
 
@@ -290,11 +381,11 @@ public final class Oturum implements Runnable, Alici {
         if (!sorunsuz) {
             System.out.println(
                     "[DOSYA] " + etiket()
-                    + ": Karşı istemci aktarım sırasında ayrıldı.");
+                            + ": Karşı istemci aktarım sırasında ayrıldı.");
 
             hataGonder(
                     "Karşı istemci aktarım sırasında ayrıldı; "
-                    + "dosya sadece sunucuya kaydedildi");
+                            + "dosya sadece sunucuya kaydedildi");
         }
     }
 
@@ -307,10 +398,11 @@ public final class Oturum implements Runnable, Alici {
 
         System.out.println(
                 "[UYARI] " + etiket()
-                + ": " + ne
-                + " gönderilemedi; karşı istemci hazır değil.");
+                        + ": " + ne
+                        + " gönderilemedi; karşı istemci hazır değil.");
 
-        hataGonder("Karşı istemci hazır değil; " + ne + " gönderilemez");
+        hataGonder(
+                "Karşı istemci hazır değil; " + ne + " gönderilemez");
     }
 
     // ---------------------------------------------------------------------
@@ -324,21 +416,32 @@ public final class Oturum implements Runnable, Alici {
             throw new ProtokolHatasi(
                     "Önce HELLO ve anahtar kurulumu tamamlanmalı");
         }
+
         return kanal;
     }
 
-    private synchronized void gonder(MessageType tip, byte[] veri) throws IOException {
+    /**
+     * TCP çerçevesini yazar.
+     * synchronized olması, şifreleme ve yazma işlemlerinin aynı kilitle
+     * korunmasını sağlar.
+     */
+    private synchronized void gonder(
+            MessageType tip,
+            byte[] veri) throws IOException {
+
         Cerceve.yaz(out, tip, veri);
     }
 
     private void hataGonder(String mesaj) {
         try {
-            gonder(MessageType.ERROR, mesaj.getBytes(StandardCharsets.UTF_8));
+            gonder(
+                    MessageType.ERROR,
+                    mesaj.getBytes(StandardCharsets.UTF_8));
 
         } catch (IOException e) {
             System.out.println(
                     "[HATA] " + etiket()
-                    + ": Hata mesajı gönderilemedi: " + e.getMessage());
+                            + ": Hata mesajı gönderilemedi: " + e.getMessage());
         }
     }
 

@@ -1,5 +1,4 @@
 
-
 package ktu.guvenlihaberlesme.server;
 
 import java.io.IOException;
@@ -14,11 +13,6 @@ import java.nio.file.Path;
 import java.security.GeneralSecurityException;
 import java.util.Collections;
 
-import ktu.guvenlihaberlesme.crypto.aes.Aes128BlockCipher;
-import ktu.guvenlihaberlesme.crypto.aes.AesCbc;
-import ktu.guvenlihaberlesme.crypto.aes.JdkAes128;
-import ktu.guvenlihaberlesme.crypto.aes.ManualAes128;
-import ktu.guvenlihaberlesme.crypto.aes.MesajSifreleyici;
 import ktu.guvenlihaberlesme.crypto.sig.ServerIdentity;
 import ktu.guvenlihaberlesme.server.routing.Yonlendirici;
 import ktu.guvenlihaberlesme.server.session.Oturum;
@@ -40,7 +34,7 @@ public class Sunucu {
             ayarlar = SunucuAyarlari.coz(args);
         } catch (IllegalArgumentException e) {
             System.err.println("Yapılandırma hatası: " + e.getMessage());
-            System.err.println("Kullanım: Sunucu [--port 5000] [--aes manuel|jdk]");
+            System.err.println("Kullanım: Sunucu [--port 5000]");
             return;
         }
 
@@ -51,10 +45,6 @@ public class Sunucu {
                 Path.of("kimlik/sunucu-mldsa.pub"));
 
         Yonlendirici yonlendirici = new Yonlendirici();
-
-        // Tüm oturumlar aynı AES şifreleyicisini kullanır.
-        MesajSifreleyici sifreleyici =
-                new AesCbc(blokSifresi(ayarlar.aes()));
 
         try (ServerSocket ss = new ServerSocket(ayarlar.port())) {
 
@@ -76,7 +66,7 @@ public class Sunucu {
             System.out.println("  Durum          : Çalışıyor");
             System.out.println("  Port           : " + ayarlar.port());
             System.out.println("  İstemci Limiti : " + Yonlendirici.KAPASITE);
-            System.out.println("  AES            : " + ayarlar.aes());
+            System.out.println("  AES            : MANUEL");
             System.out.println("  Mod            : CBC");
             System.out.println("  Dolgulama      : PKCS7");
 
@@ -100,7 +90,6 @@ public class Sunucu {
                             sayac++,
                             soket,
                             yonlendirici,
-                            sifreleyici,
                             AYARLAR,
                             sunucuKimligi);
 
@@ -140,15 +129,6 @@ public class Sunucu {
                     + "ya da port başka bir program tarafından kullanılıyor.");
             System.err.println("Ayrıntı: " + e.getMessage());
         }
-    }
-
-    private static Aes128BlockCipher blokSifresi(
-            SunucuAyarlari.AesTuru tur) {
-
-        return switch (tur) {
-            case MANUEL -> new ManualAes128();
-            case JDK -> new JdkAes128();
-        };
     }
 
     /** İkinci bilgisayardaki istemcinin bağlanabileceği adresleri gösterir. */
