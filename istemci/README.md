@@ -1,17 +1,17 @@
-﻿# G├╝venli Haberle┼şme Sistemi ÔÇô ─░stemci Mod├╝l├╝
+﻿# Güvenli Haberleşme Sistemi – İstemci Modülü
 
-## 1. Genel Bak─▒┼ş
+## 1. Genel Bakış
 
-Bu mod├╝l, G├╝venli Haberle┼şme Sistemi'nin kullan─▒c─▒yla etkile┼şim kuran istemci taraf─▒n─▒ i├ğerir.
+Bu modül, Güvenli Haberleşme Sistemi'nin kullanıcıyla etkileşim kuran istemci tarafını içerir.
 
-─░stemci uygulamas─▒, sunucuya TCP ba─şlant─▒s─▒ kurarak ba┼şka bir istemciyle metin mesaj─▒ ve PDF dosyas─▒ al─▒┼şveri┼şi yap─▒lmas─▒n─▒ sa─şlar. ─░stemciler do─şrudan birbirleriyle haberle┼şmez; t├╝m ileti┼şim sunucu ├╝zerinden ger├ğekle┼ştirilir.
+İstemci uygulaması, sunucuya TCP bağlantısı kurarak başka bir istemciyle metin mesajı ve PDF dosyası alışverişi yapılmasını sağlar. İstemciler doğrudan birbirleriyle haberleşmez; tüm iletişim sunucu üzerinden gerçekleştirilir.
 
-Uygulama iki haberle┼şme modunu destekler:
+Uygulama iki haberleşme modunu destekler:
 
-- **G├£VENL─░:** Veriler AES-128 ile ┼şifrelenerek iletilir.
-- **G├£VENS─░Z:** Veriler ┼şifrelenmeden iletilir.
+- **GÜVENLİ:** Veriler AES-128 ile şifrelenerek iletilir.
+- **GÜVENSİZ:** Veriler şifrelenmeden iletilir.
 
-## 2. Kullan─▒lan Teknolojiler
+## 2. Kullanılan Teknolojiler
 
 - Java 17
 - Apache Maven
@@ -24,142 +24,142 @@ Uygulama iki haberle┼şme modunu destekler:
 - ML-DSA-65
 - SHA-256
 
-## 3. Dosya ve Paket Yap─▒s─▒
+## 3. Dosya ve Paket Yapısı
 
 ```text
 istemci/
-Ôö£ÔöÇÔöÇ src/
-Ôöé   Ôö£ÔöÇÔöÇ main/
-Ôöé   Ôöé   ÔööÔöÇÔöÇ java/
-Ôöé   Ôöé       ÔööÔöÇÔöÇ ktu/
-Ôöé   Ôöé           ÔööÔöÇÔöÇ guvenlihaberlesme/
-Ôöé   Ôöé               ÔööÔöÇÔöÇ client/
-Ôöé   Ôöé                   Ôö£ÔöÇÔöÇ Istemci.java
-Ôöé   Ôöé                   Ôö£ÔöÇÔöÇ ClientConfig.java
-Ôöé   Ôöé                   Ôö£ÔöÇÔöÇ ClientConnection.java
-Ôöé   Ôöé                   Ôö£ÔöÇÔöÇ MesajYonetici.java
-Ôöé   Ôöé                   Ôö£ÔöÇÔöÇ DosyaYonetici.java
-Ôöé   Ôöé                   Ôö£ÔöÇÔöÇ AktarimProtokolu.java
-Ôöé   Ôöé                   Ôö£ÔöÇÔöÇ GuvenliOturumKurucu.java
-Ôöé   Ôöé                   Ôö£ÔöÇÔöÇ KonsolYonetici.java
-Ôöé   Ôöé                   Ôö£ÔöÇÔöÇ KonsolGirdiYonetici.java
-Ôöé   Ôöé                   ÔööÔöÇÔöÇ KonsolCiktiYonetici.java
-Ôöé   ÔööÔöÇÔöÇ test/
-Ôöé       ÔööÔöÇÔöÇ java/
-Ôö£ÔöÇÔöÇ pom.xml
-ÔööÔöÇÔöÇ README.md
+├── src/
+│   ├── main/
+│   │   └── java/
+│   │       └── ktu/
+│   │           └── guvenlihaberlesme/
+│   │               └── client/
+│   │                   ├── Istemci.java
+│   │                   ├── ClientConfig.java
+│   │                   ├── ClientConnection.java
+│   │                   ├── MesajYonetici.java
+│   │                   ├── DosyaYonetici.java
+│   │                   ├── AktarimProtokolu.java
+│   │                   ├── GuvenliOturumKurucu.java
+│   │                   ├── KonsolYonetici.java
+│   │                   ├── KonsolGirdiYonetici.java
+│   │                   └── KonsolCiktiYonetici.java
+│   └── test/
+│       └── java/
+├── pom.xml
+└── README.md
 ```
 
-### S─▒n─▒flar─▒n G├Ârevleri
+### Sınıfların Görevleri
 
-| S─▒n─▒f | G├Ârevi |
+| Sınıf | Görevi |
 |---|---|
-| `Istemci` | ─░stemci uygulamas─▒n─▒n ba┼şlang─▒├ğ noktas─▒d─▒r. Ba─şlant─▒, mesaj ve dosya i┼şlemlerini koordine eder. |
-| `ClientConfig` | ─░stemci ba─şlant─▒ ve ├ğal─▒┼şma ayarlar─▒n─▒ y├Ânetir. |
-| `ClientConnection` | Sunucu ile TCP ba─şlant─▒s─▒n─▒ ve mesaj al─▒┼şveri┼şini y├Ânetir. |
-| `MesajYonetici` | Mesajlar─▒n AES ile ┼şifrelenmesi ve ├ğ├Âz├╝lmesi i┼şlemlerini ger├ğekle┼ştirir. |
-| `DosyaYonetici` | PDF g├Ânderme, alma, dosya par├ğalar─▒n─▒ i┼şleme ve b├╝t├╝nl├╝k kontrol├╝n├╝ y├Ânetir. |
-| `AktarimProtokolu` | PDF aktar─▒m─▒na ait metadata ve onay mesajlar─▒n─▒n serile┼ştirilmesini ve ayr─▒┼şt─▒r─▒lmas─▒n─▒ sa─şlar. |
-| `GuvenliOturumKurucu` | G├╝venli oturumun anahtar de─şi┼şimi ve sunucu kimlik do─şrulama a┼şamalar─▒n─▒ y├╝r├╝t├╝r. |
-| `KonsolYonetici` | Kullan─▒c─▒ men├╝s├╝n├╝ ve uygulama ak─▒┼ş─▒n─▒ y├Ânetir. |
-| `KonsolGirdiYonetici` | Kullan─▒c─▒ girdilerini ve bekleyen konsol olaylar─▒n─▒ y├Ânetir. |
-| `KonsolCiktiYonetici` | Kullan─▒c─▒ya g├Âsterilecek mesajlar─▒ ve i┼şlem sonu├ğlar─▒n─▒ d├╝zenler. |
+| `Istemci` | İstemci uygulamasının başlangıç noktasıdır. Bağlantı, mesaj ve dosya işlemlerini koordine eder. |
+| `ClientConfig` | İstemci bağlantı ve çalışma ayarlarını yönetir. |
+| `ClientConnection` | Sunucu ile TCP bağlantısını ve mesaj alışverişini yönetir. |
+| `MesajYonetici` | Mesajların AES ile şifrelenmesi ve çözülmesi işlemlerini gerçekleştirir. |
+| `DosyaYonetici` | PDF gönderme, alma, dosya parçalarını işleme ve bütünlük kontrolünü yönetir. |
+| `AktarimProtokolu` | PDF aktarımına ait metadata ve onay mesajlarının serileştirilmesini ve ayrıştırılmasını sağlar. |
+| `GuvenliOturumKurucu` | Güvenli oturumun anahtar değişimi ve sunucu kimlik doğrulama aşamalarını yürütür. |
+| `KonsolYonetici` | Kullanıcı menüsünü ve uygulama akışını yönetir. |
+| `KonsolGirdiYonetici` | Kullanıcı girdilerini ve bekleyen konsol olaylarını yönetir. |
+| `KonsolCiktiYonetici` | Kullanıcıya gösterilecek mesajları ve işlem sonuçlarını düzenler. |
 
-## 4. Haberle┼şme Modlar─▒
+## 4. Haberleşme Modları
 
-### G├£VENL─░ Mod
+### GÜVENLİ Mod
 
-G├╝venli haberle┼şme se├ğildi─şinde:
+Güvenli haberleşme seçildiğinde:
 
-1. Sunucu ile g├╝venli oturum kurulumu ba┼şlat─▒l─▒r.
-2. ─░stemci sunucunun ML-DSA-65 kimli─şini do─şrular.
-3. AES-128 anahtar─▒ se├ğilen anahtar de─şi┼şim y├Ântemiyle olu┼şturulur.
-4. Mesaj ve dosya verileri AES-128 kullan─▒larak ┼şifrelenir.
-5. ┼Şifreli veriler sunucuya g├Ânderilir.
+1. Sunucu ile güvenli oturum kurulumu başlatılır.
+2. İstemci sunucunun ML-DSA-65 kimliğini doğrular.
+3. AES-128 anahtarı seçilen anahtar değişim yöntemiyle oluşturulur.
+4. Mesaj ve dosya verileri AES-128 kullanılarak şifrelenir.
+5. Şifreli veriler sunucuya gönderilir.
 
-Desteklenen anahtar de─şi┼şim y├Ântemleri:
+Desteklenen anahtar değişim yöntemleri:
 
-| Y├Ântem | A├ğ─▒klama |
+| Yöntem | Açıklama |
 |---|---|
-| RSA-2048 | RSA tabanl─▒ anahtar aktar─▒m─▒ |
-| DH-2048 | Diffie-Hellman anahtar de─şi┼şimi |
-| ECDH-P256 | Eliptik e─şri tabanl─▒ anahtar de─şi┼şimi |
-| ML-KEM-768 | Kuantum sonras─▒ anahtar kaps├╝lleme |
+| RSA-2048 | RSA tabanlı anahtar aktarımı |
+| DH-2048 | Diffie-Hellman anahtar değişimi |
+| ECDH-P256 | Eliptik eğri tabanlı anahtar değişimi |
+| ML-KEM-768 | Kuantum sonrası anahtar kapsülleme |
 
-### G├£VENS─░Z Mod
+### GÜVENSİZ Mod
 
-Bu modda mesaj ve dosya verileri AES ile ┼şifrelenmeden g├Ânderilir. G├╝venli oturum kurulumu ve anahtar de─şi┼şimi ger├ğekle┼ştirilmez.
+Bu modda mesaj ve dosya verileri AES ile şifrelenmeden gönderilir. Güvenli oturum kurulumu ve anahtar değişimi gerçekleştirilmez.
 
-## 5. Metin Mesaj─▒ G├Ânderimi
+## 5. Metin Mesajı Gönderimi
 
-─░stemci, kullan─▒c─▒dan al─▒nan metin mesaj─▒n─▒ se├ğilen haberle┼şme moduna g├Âre i┼şler.
+İstemci, kullanıcıdan alınan metin mesajını seçilen haberleşme moduna göre işler.
 
-- G├£VENL─░ modda mesaj AES-128 ile ┼şifrelenir.
-- G├£VENS─░Z modda mesaj do─şrudan g├Ânderilir.
-- Sunucu mesaj─▒ hedef istemciye iletir.
-- Al─▒c─▒ istemci, g├╝venli modda gelen mesaj─▒ AES-128 ile ├ğ├Âzer.
+- GÜVENLİ modda mesaj AES-128 ile şifrelenir.
+- GÜVENSİZ modda mesaj doğrudan gönderilir.
+- Sunucu mesajı hedef istemciye iletir.
+- Alıcı istemci, güvenli modda gelen mesajı AES-128 ile çözer.
 
-## 6. PDF Dosya G├Ânderimi
+## 6. PDF Dosya Gönderimi
 
-─░stemci PDF dosyalar─▒n─▒ par├ğalar h├ólinde g├Ânderir.
+İstemci PDF dosyalarını parçalar hâlinde gönderir.
 
-Dosya aktar─▒m─▒nda kullan─▒lan mesaj t├╝rleri:
+Dosya aktarımında kullanılan mesaj türleri:
 
-- `FILE_META`: Dosya bilgilerini ve aktar─▒m kimli─şini ta┼ş─▒r.
-- `FILE_CHUNK`: Dosyan─▒n par├ğalar─▒n─▒ ta┼ş─▒r.
-- `FILE_END`: Dosya aktar─▒m─▒n─▒n tamamland─▒─ş─▒n─▒ ve b├╝t├╝nl├╝k bilgilerini bildirir.
-- `ACK`: Dosyan─▒n al─▒c─▒ taraf─▒ndan do─şrulanmas─▒na ili┼şkin onay bilgisini ta┼ş─▒r.
+- `FILE_META`: Dosya bilgilerini ve aktarım kimliğini taşır.
+- `FILE_CHUNK`: Dosyanın parçalarını taşır.
+- `FILE_END`: Dosya aktarımının tamamlandığını ve bütünlük bilgisini bildirir.
+- `ACK`: Dosyanın alıcı tarafından doğrulanmasına ilişkin onay bilgisini taşır.
 
-Dosya aktar─▒m─▒nda:
+Dosya aktarımında:
 
-- Par├ğa boyutu 64 KiB olarak belirlenmi┼ştir.
-- Dosyan─▒n boyutu takip edilir.
-- SHA-256 ├Âzeti hesaplan─▒r.
-- Al─▒c─▒ tarafta dosya boyutu ve SHA-256 ├Âzeti kar┼ş─▒la┼şt─▒r─▒l─▒r.
-- Al─▒nan PDF dosyalar─▒ `alinan/` klas├Âr├╝ne kaydedilir.
+- Parça boyutu 64 KiB olarak belirlenmiştir.
+- Dosyanın boyutu takip edilir.
+- SHA-256 özeti hesaplanır.
+- Alıcı tarafta dosya boyutu ve SHA-256 özeti karşılaştırılır.
+- Alınan PDF dosyaları `alinan/` klasörüne kaydedilir.
 
-Her dosya aktar─▒m─▒ i├ğin UUID tabanl─▒ benzersiz bir aktar─▒m kimli─şi kullan─▒l─▒r. B├Âylece farkl─▒ dosya aktar─▒mlar─▒na ait onay mesajlar─▒n─▒n birbirinden ayr─▒lmas─▒ sa─şlan─▒r.
+Her dosya aktarımı için UUID tabanlı benzersiz bir aktarım kimliği kullanılır. Böylece farklı dosya aktarımlarına ait onay mesajlarının birbirinden ayrılması sağlanır.
 
-**Not:** ACK mesajlar─▒n─▒n sunucu ├╝zerinden do─şru g├Ândericiye y├Ânlendirilmesi, sunucu taraf─▒ndaki aktar─▒m rotas─▒ deste─şinin de tamamlanmas─▒n─▒ gerektirir.
+**Not:** ACK mesajlarının sunucu üzerinden doğru göndericiye yönlendirilmesi, sunucu tarafındaki aktarım rotası desteğinin de tamamlanmasını gerektirir.
 
 ## 7. Kurulum
 
-Proje ana dizininden a┼şa─ş─▒daki komutla istemci mod├╝l├╝n├╝n ba─ş─▒ml─▒l─▒klar─▒yla birlikte derlemesini ger├ğekle┼ştirin:
+Proje ana dizininden aşağıdaki komutla istemci modülünün bağımlılıklarıyla birlikte derlemesini gerçekleştirin:
 
 ```powershell
 .\mvnw.cmd -pl istemci -am clean package
 ```
 
-## 8. Uygulamay─▒ ├çal─▒┼şt─▒rma
+## 8. Uygulamayı Çalıştırma
 
-─░lk olarak sunucunun ├ğal─▒┼ş─▒r durumda olmas─▒ gerekir.
+İlk olarak sunucunun çalışır durumda olması gerekir.
 
-Ard─▒ndan proje ana dizininde istemciyi ├ğal─▒┼şt─▒r─▒n:
+Ardından proje ana dizininde istemciyi çalıştırın:
 
 ```powershell
 .\mvnw.cmd -f istemci\pom.xml exec:java "-Dexec.mainClass=ktu.guvenlihaberlesme.client.Istemci"
 ```
 
-─░kinci istemci i├ğin ayr─▒ bir terminal a├ğarak ayn─▒ komutu tekrar ├ğal─▒┼şt─▒r─▒n.
+İkinci istemci için ayrı bir terminal açarak aynı komutu tekrar çalıştırın.
 
-─░ki istemci de sunucuya ba─şland─▒ktan sonra metin mesaj─▒ veya PDF g├Ânderimi ger├ğekle┼ştirilebilir.
+İki istemci de sunucuya bağlandıktan sonra metin mesajı veya PDF gönderimi gerçekleştirilebilir.
 
 ## 9. Testler
 
-─░stemci mod├╝l├╝nde a┼şa─ş─▒daki senaryolar─▒n test edilmesi hedeflenmektedir:
+İstemci modülünde aşağıdaki senaryoların test edilmesi hedeflenmektedir:
 
-- G├╝venli ve g├╝vensiz modda metin mesaj─▒ g├Ânderimi
-- G├╝venli ve g├╝vensiz modda PDF aktar─▒m─▒
-- Farkl─▒ anahtar de─şi┼şim y├Ântemleriyle g├╝venli oturum kurulmas─▒
-- PDF dosya boyutu ve SHA-256 b├╝t├╝nl├╝k kontrol├╝
-- Birden fazla PDF aktar─▒m─▒n─▒n birbirinden ayr─▒lmas─▒
-- Al─▒c─▒ onaylar─▒n─▒n do─şru aktar─▒m kimli─şiyle e┼şle┼ştirilmesi
-- Hatal─▒ veya eksik dosya aktar─▒m─▒n─▒n y├Ânetilmesi
+- Güvenli ve güvensiz modda metin mesajı gönderimi
+- Güvenli ve güvensiz modda PDF aktarımı
+- Farklı anahtar değişim yöntemleriyle güvenli oturum kurulması
+- PDF dosya boyutu ve SHA-256 bütünlük kontrolü
+- Birden fazla PDF aktarımının birbirinden ayrılması
+- Alıcı onaylarının doğru aktarım kimliğiyle eşleştirilmesi
+- Hatalı veya eksik dosya aktarımının yönetilmesi
 
-## 10. Mod├╝l Bilgileri
+## 10. Modül Bilgileri
 
-- **Mod├╝l ad─▒:** `istemci`
+- **Modül adı:** `istemci`
 - **Group ID:** `ktu.guvenlihaberlesme`
 - **Artifact ID:** `istemci`
-- **Java s├╝r├╝m├╝:** 17
-- **Build arac─▒:** Maven
+- **Java sürümü:** 17
+- **Build aracı:** Maven
