@@ -1,4 +1,3 @@
-
 package ktu.guvenlihaberlesme.client;
 
 import ktu.guvenlihaberlesme.protocol.MessageType;
@@ -7,7 +6,6 @@ import java.io.BufferedInputStream;
 import java.io.BufferedOutputStream;
 import java.io.IOException;
 import java.nio.ByteBuffer;
-import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.security.GeneralSecurityException;
@@ -19,8 +17,7 @@ public final class DosyaYonetici {
 
     private static final int DOSYA_PARCA_BOYUTU = 64 * 1024;
     private static final int SHA256_BOYUTU = 32;
-    private static final int BITIS_VERISI_BOYUTU =
-            Long.BYTES + SHA256_BOYUTU;
+    private static final int BITIS_VERISI_BOYUTU = Long.BYTES + SHA256_BOYUTU;
 
     private final ClientConnection baglanti;
     private final MesajYonetici mesajYonetici;
@@ -52,11 +49,9 @@ public final class DosyaYonetici {
     public synchronized String pdfGonder(Path dosya)
             throws IOException, GeneralSecurityException {
 
-        if (dosya == null
-                || !Files.isRegularFile(dosya)
-                || !dosya.getFileName().toString()
-                        .toLowerCase(Locale.ROOT)
-                        .endsWith(".pdf")) {
+        if (dosya == null || !Files.isRegularFile(dosya) || !dosya.getFileName().toString()
+                .toLowerCase(Locale.ROOT)
+                .endsWith(".pdf")) {
 
             throw new IOException(
                     "Geçerli bir PDF dosyası seçilmelidir.");
@@ -73,15 +68,14 @@ public final class DosyaYonetici {
                 aktarimId,
                 dosyaAdi);
 
-        baglanti.mesajGonder(
+        mesajYonetici.mesajGonder(
                 MessageType.FILE_META,
-                mesajYonetici.sifrele(meta));
+                meta);
 
         MessageDigest ozet = yeniSha256();
         long toplamBoyut = 0;
 
-        try (BufferedInputStream akis =
-                     new BufferedInputStream(Files.newInputStream(dosya))) {
+        try (BufferedInputStream akis = new BufferedInputStream(Files.newInputStream(dosya))) {
 
             byte[] tampon = new byte[DOSYA_PARCA_BOYUTU];
             int okunan;
@@ -93,9 +87,9 @@ public final class DosyaYonetici {
                 ozet.update(parca);
                 toplamBoyut += okunan;
 
-                baglanti.mesajGonder(
+                mesajYonetici.mesajGonder(
                         MessageType.FILE_CHUNK,
-                        mesajYonetici.sifrele(parca));
+                        parca);
             }
         }
 
@@ -106,9 +100,9 @@ public final class DosyaYonetici {
                 .put(ozet.digest())
                 .array();
 
-        baglanti.mesajGonder(
+        mesajYonetici.mesajGonder(
                 MessageType.FILE_END,
-                mesajYonetici.sifrele(bitisVerisi));
+                bitisVerisi);
 
         return aktarimId;
     }
@@ -122,8 +116,7 @@ public final class DosyaYonetici {
 
         dosyayiKapat();
 
-        AktarimProtokolu.Meta meta =
-                AktarimProtokolu.metaCoz(veri);
+        AktarimProtokolu.Meta meta = AktarimProtokolu.metaCoz(veri);
 
         String gelenAd = meta.dosyaAdi();
         String ad;
@@ -227,8 +220,7 @@ public final class DosyaYonetici {
 
             long gercekBoyut = Files.size(tamamlananDosya);
 
-            boolean boyutDogru =
-                    beklenenBoyut == alinanBoyut
+            boolean boyutDogru = beklenenBoyut == alinanBoyut
                     && beklenenBoyut == gercekBoyut;
 
             boolean ozetDogru = MessageDigest.isEqual(
@@ -238,7 +230,7 @@ public final class DosyaYonetici {
             if (!boyutDogru || !ozetDogru) {
                 throw new IOException(
                         "PDF bütünlük kontrolü başarısız! "
-                        + "Dosya eksik veya değiştirilmiş olabilir.");
+                                + "Dosya eksik veya değiştirilmiş olabilir.");
             }
 
             alinanDosyaYolu = null;
