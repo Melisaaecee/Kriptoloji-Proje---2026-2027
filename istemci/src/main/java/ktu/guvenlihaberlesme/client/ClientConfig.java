@@ -8,11 +8,6 @@ import java.util.Map;
 import java.util.Scanner;
 import java.util.Set;
 
-/**
- * İstemcinin çalışma ayarlarını tutar ve doğrular.
- * Sunucu adresi, port, çalışma modu, anahtar kurulum yöntemi ve
- * kaynak/hedef istemci kimliklerini içerir.
- */
 public class ClientConfig {
 
     public enum Mod {
@@ -23,6 +18,7 @@ public class ClientConfig {
             if (deger == null || deger.isBlank()) {
                 throw new IllegalArgumentException("Mod boş olamaz.");
             }
+
             return switch (deger.trim().toUpperCase(Locale.ROOT)) {
                 case "GUVENSIZ", "UNSAFE", "1" -> GUVENSIZ;
                 case "GUVENLI", "SAFE", "2" -> GUVENLI;
@@ -33,31 +29,23 @@ public class ClientConfig {
 
     private static final String VARSAYILAN_HOST = "127.0.0.1";
     private static final int VARSAYILAN_PORT = 5000;
-    private static final String VARSAYILAN_KIMLIK = "istemci-1";
-    private static final String VARSAYILAN_HEDEF = "istemci-2";
+    private final String sunucuParmakIzi;
 
     private static final Set<String> GECERLI_ARGUMANLAR = Set.of(
-            "--host", "--port", "--mode", "--kex", "--id", "--target"
-    );
+            "--host", "--port", "--mode", "--kex");
 
     private final String sunucuHost;
     private final int sunucuPort;
     private final Mod mod;
     private final KexMethod anahtarYontemi;
-    private final String istemciKimligi;
-    private final String hedefKimligi;
 
-    /**
-     * Yapılandırma nesnesini oluşturur ve gelen değerleri doğrular.
-     */
-    public ClientConfig(
-            String sunucuHost,
-            int sunucuPort,
-            Mod mod,
-            KexMethod anahtarYontemi,
-            String istemciKimligi,
-            String hedefKimligi
-    ) {
+    public ClientConfig(String sunucuHost, int sunucuPort, Mod mod, KexMethod anahtarYontemi) {
+        this(sunucuHost, sunucuPort, mod, anahtarYontemi, null);
+    }
+
+    public ClientConfig(String sunucuHost, int sunucuPort, Mod mod,
+            KexMethod anahtarYontemi, String sunucuParmakIzi) {
+
         if (sunucuHost == null || sunucuHost.isBlank()) {
             throw new IllegalArgumentException("Sunucu adresi boş olamaz.");
         }
@@ -73,26 +61,26 @@ public class ClientConfig {
         if (mod == Mod.GUVENSIZ && anahtarYontemi != null) {
             throw new IllegalArgumentException("GÜVENSİZ modda anahtar yöntemi kullanılamaz.");
         }
+        if (mod == Mod.GUVENSIZ && sunucuParmakIzi != null) {
+            throw new IllegalArgumentException("GÜVENSİZ modda sunucu parmak izi girilemez.");
+        }
+
+        if (sunucuParmakIzi != null) {
+            sunucuParmakIzi = sunucuParmakIzi.trim().toLowerCase(Locale.ROOT);
+
+            if (!sunucuParmakIzi.matches("([0-9a-f]{2}:){15}[0-9a-f]{2}")) {
+                throw new IllegalArgumentException("Sunucu parmak izi biçimi geçersiz.");
+            }
+        }
 
         this.sunucuHost = sunucuHost.trim();
         this.sunucuPort = sunucuPort;
         this.mod = mod;
         this.anahtarYontemi = anahtarYontemi;
-        this.istemciKimligi = bosSaVarsayilan(istemciKimligi, VARSAYILAN_KIMLIK);
-        this.hedefKimligi = bosSaVarsayilan(hedefKimligi, VARSAYILAN_HEDEF);
-
-        if (this.istemciKimligi.equals(this.hedefKimligi)) {
-            throw new IllegalArgumentException("İstemci ve hedef kimliği aynı olamaz.");
-        }
+        this.sunucuParmakIzi = sunucuParmakIzi;
     }
 
-    /**
-     * Komut satırı argümanlarını okur, eksik kalan alanları konsoldan tamamlar.
-     */
-    public static ClientConfig argumanlardanVeyaKonsoldanOlustur(
-            String[] args,
-            Scanner scanner
-    ) {
+    public static ClientConfig argumanlardanVeyaKonsoldanOlustur(String[] args, Scanner scanner) {
         if (scanner == null) {
             throw new IllegalArgumentException("Scanner nesnesi boş olamaz.");
         }
@@ -112,39 +100,48 @@ public class ClientConfig {
                 : Mod.parse(varsayilanliOku(scanner, "Mod (1: GUVENSIZ, 2: GUVENLI)", "1"));
 
         KexMethod kex = null;
+
         if (mod == Mod.GUVENLI) {
             kex = argMap.containsKey("--kex")
                     ? kexParse(argMap.get("--kex"))
                     : kexParse(varsayilanliOku(
                             scanner,
                             "Anahtar yöntemi (1: RSA_2048, 2: DH_2048, 3: ECDH_P256, 4: ML_KEM_768)",
-                            "1"
-                    ));
+                            "1"));
         } else if (argMap.containsKey("--kex")) {
             throw new IllegalArgumentException("GÜVENSİZ modda --kex parametresi kullanılamaz.");
         }
+        String sunucuParmakIzi = null;
 
-        String kimlik = argMap.containsKey("--id")
-                ? argMap.get("--id")
-                : varsayilanliOku(scanner, "Bu istemcinin kimliği", VARSAYILAN_KIMLIK);
+        if (mod == Mod.GUVENLI) {
+            System.out.println();
+            System.out.println("Sunucu kimlik doğrulama");
+            System.out.println("--------------------------------");
+            System.out.print("Sunucu parmak izini giriniz: ");
 
-        String hedef = argMap.containsKey("--target")
-                ? argMap.get("--target")
-                : varsayilanliOku(scanner, "Hedef istemcinin kimliği", VARSAYILAN_HEDEF);
+            if (!scanner.hasNextLine()) {
+                throw new IllegalArgumentException(
+                        "Sunucu parmak izi girilmedi.");
+            }
 
-        return new ClientConfig(host, port, mod, kex, kimlik, hedef);
+            sunucuParmakIzi = scanner.nextLine().trim()
+                    .toLowerCase(Locale.ROOT);
+
+            if (!sunucuParmakIzi.matches("([0-9a-f]{2}:){15}[0-9a-f]{2}")) {
+                throw new IllegalArgumentException(
+                        "Sunucu parmak izi biçimi geçersiz.");
+            }
+        }
+
+        return new ClientConfig(host, port, mod, kex, sunucuParmakIzi);
     }
 
-    /**
-     * Kullanıcı girdisini {@link KexMethod} değerine dönüştürür.
-     */
     public static KexMethod kexParse(String deger) {
         if (deger == null || deger.isBlank()) {
             throw new IllegalArgumentException("Anahtar yöntemi boş olamaz.");
         }
 
-        String norm = deger.trim()
-                .toUpperCase(Locale.ROOT)
+        String norm = deger.trim().toUpperCase(Locale.ROOT)
                 .replace("-", "")
                 .replace("_", "");
 
@@ -163,6 +160,7 @@ public class ClientConfig {
         }
 
         Map<String, String> map = new HashMap<>();
+
         for (int i = 0; i < args.length; i++) {
             String anahtar = args[i];
 
@@ -181,6 +179,7 @@ public class ClientConfig {
 
             map.put(anahtar, args[++i]);
         }
+
         return map;
     }
 
@@ -197,12 +196,9 @@ public class ClientConfig {
         if (!scanner.hasNextLine()) {
             return varsayilan;
         }
+
         String giris = scanner.nextLine().trim();
         return giris.isEmpty() ? varsayilan : giris;
-    }
-
-    private static String bosSaVarsayilan(String deger, String varsayilan) {
-        return (deger == null || deger.isBlank()) ? varsayilan : deger.trim();
     }
 
     public String getSunucuHost() {
@@ -221,11 +217,7 @@ public class ClientConfig {
         return anahtarYontemi;
     }
 
-    public String getIstemciKimligi() {
-        return istemciKimligi;
-    }
-
-    public String getHedefKimligi() {
-        return hedefKimligi;
+    public String getSunucuParmakIzi() {
+        return sunucuParmakIzi;
     }
 }
