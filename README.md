@@ -1,165 +1,194 @@
-# Güvenli Haberleşme Sistemi – İstemci Modülü
+﻿# GÃ¼venli HaberleÅŸme Projesi
 
-## 1. Genel Bakış
+**Karadeniz Teknik Ãœniversitesi**
+Of Teknoloji FakÃ¼ltesi, YazÄ±lÄ±m MÃ¼hendisliÄŸi BÃ¶lÃ¼mÃ¼
+**Bilgi GÃ¼venliÄŸi ve Kriptoloji â€” Dr. Hakan AYDIN**
 
-Bu modül, Güvenli Haberleşme Sistemi'nin kullanıcıyla etkileşim kuran istemci tarafını içerir.
+## Proje HakkÄ±nda
 
-İstemci uygulaması, sunucuya TCP bağlantısı kurarak başka bir istemciyle metin mesajı ve PDF dosyası alışverişi yapılmasını sağlar. İstemciler doğrudan birbirleriyle haberleşmez; tüm iletişim sunucu üzerinden gerçekleştirilir.
+Bu proje, bir sunucu ve iki istemciden oluÅŸan gÃ¼venli haberleÅŸme uygulamasÄ±dÄ±r. Ä°stemciler birbirleriyle doÄŸrudan baÄŸlantÄ± kurmaz. Metin mesajlarÄ± ve PDF dosyalarÄ± Ã¶nce sunucuya gÃ¶nderilir. Sunucu, aldÄ±ÄŸÄ± veriyi iÅŸler ve hedef istemciye iletir.
 
-Uygulama iki haberleşme modunu destekler:
+Uygulama Java 17 ve Maven kullanÄ±larak geliÅŸtirilmiÅŸtir. Projenin temel amacÄ±, farklÄ± anahtar deÄŸiÅŸim yÃ¶ntemlerini kullanarak istemci-sunucu arasÄ±nda gÃ¼venli iletiÅŸim kurmak, kÃ¼tÃ¼phanesiz AES-128 uygulamasÄ±nÄ± gerÃ§ekleÅŸtirmek ve gÃ¼venli/gÃ¼vensiz haberleÅŸme arasÄ±ndaki farkÄ± incelemektir.
 
-- **GÜVENLİ:** Veriler AES-128 ile şifrelenerek iletilir.
-- **GÜVENSİZ:** Veriler şifrelenmeden iletilir.
+## Ã–zellikler
 
-## 2. Kullanılan Teknolojiler
+- Bir sunucu ve iki istemci arasÄ±nda haberleÅŸme.
+- Ä°stemciler arasÄ±nda doÄŸrudan baÄŸlantÄ± olmadan sunucu Ã¼zerinden mesaj yÃ¶nlendirme.
+- Klavyeden metin mesajÄ± gÃ¶nderme.
+- Dosya seÃ§erek PDF gÃ¶nderme ve alma.
+- GÃ¼venli ve gÃ¼vensiz haberleÅŸme modlarÄ±.
+- AES-128 ile mesaj ve dosya parÃ§alarÄ±nÄ±n ÅŸifrelenmesi.
+- DÃ¶rt farklÄ± anahtar deÄŸiÅŸim yÃ¶ntemi.
+- ML-DSA-65 ile sunucu kimliÄŸinin doÄŸrulanmasÄ±.
+- Anahtar Ã¼retme sÃ¼resi, anahtar deÄŸiÅŸim sÃ¼resi ve anahtar deÄŸiÅŸimi sÄ±rasÄ±nda aktarÄ±lan veri boyutunun Ã¶lÃ§Ã¼lmesi.
+- Manuel AES-128 uygulamasÄ±nÄ±n JDK AES uygulamasÄ±yla karÅŸÄ±laÅŸtÄ±rÄ±lmasÄ±.
+- Wireshark ile aÄŸ trafiÄŸinin incelenmesi.
+
+## HaberleÅŸme ModlarÄ±
+
+### GÃ¼vensiz Mod
+
+GÃ¼vensiz modda mesaj ve dosya iÃ§erikleri ÅŸifrelenmeden sunucuya gÃ¶nderilir. Sunucu, aldÄ±ÄŸÄ± veriyi hedef istemciye iletir. Bu mod, aÄŸ trafiÄŸinde verilerin aÃ§Ä±k biÃ§imde gÃ¶rÃ¼lebilmesini incelemek amacÄ±yla kullanÄ±lÄ±r.
+
+### GÃ¼venli Mod
+
+GÃ¼venli modda her istemci ile sunucu arasÄ±nda ayrÄ± bir AES-128 oturum anahtarÄ± oluÅŸturulur.
+
+HaberleÅŸme akÄ±ÅŸÄ± ÅŸu ÅŸekildedir:
+
+1. Ä°stemci ile sunucu arasÄ±nda seÃ§ilen yÃ¶ntem kullanÄ±larak AES-128 anahtarÄ± oluÅŸturulur.
+2. Ä°stemciden gÃ¶nderilen mesaj veya dosya parÃ§alarÄ± AES-128 ile ÅŸifrelenir.
+3. Sunucu gelen veriyi ilgili istemcinin anahtarÄ±yla Ã§Ã¶zer.
+4. Sunucu, veriyi hedef istemcinin AES-128 anahtarÄ±yla yeniden ÅŸifreler.
+5. ÅifrelenmiÅŸ veri hedef istemciye iletilir.
+
+BÃ¶ylece istemciler arasÄ±nda doÄŸrudan baÄŸlantÄ± kurulmadan gÃ¼venli haberleÅŸme saÄŸlanÄ±r.
+
+## KullanÄ±lan Kriptografik YÃ¶ntemler
+
+### Anahtar DeÄŸiÅŸim YÃ¶ntemleri
+
+AES-128 oturum anahtarÄ±nÄ±n oluÅŸturulmasÄ± ve paylaÅŸÄ±lmasÄ± iÃ§in aÅŸaÄŸÄ±daki yÃ¶ntemler kullanÄ±lÄ±r:
+
+| YÃ¶ntem | AÃ§Ä±klama |
+|---|---|
+| RSA-2048 | RSA algoritmasÄ±yla anahtar aktarÄ±mÄ± |
+| DH-2048 | 2048 bit Diffie-Hellman anahtar deÄŸiÅŸimi |
+| ECDH | Eliptik eÄŸri tabanlÄ± anahtar deÄŸiÅŸimi |
+| ML-KEM-768 | Kuantum sonrasÄ± gÃ¼venlik saÄŸlayan anahtar kapsÃ¼lleme mekanizmasÄ± (Kyber, FIPS 203) |
+
+Bu yÃ¶ntemler mesaj veya dosya iÃ§eriÄŸini doÄŸrudan ÅŸifrelemek iÃ§in kullanÄ±lmaz. AmaÃ§larÄ±, AES-128 oturum anahtarÄ±nÄ±n taraflar arasÄ±nda gÃ¼venli biÃ§imde oluÅŸturulmasÄ±nÄ± saÄŸlamaktÄ±r.
+
+### Sunucu Kimlik DoÄŸrulamasÄ±
+
+Sunucunun anahtar deÄŸiÅŸimi sÃ¼recindeki kimliÄŸini doÄŸrulamak iÃ§in ML-DSA-65 (Dilithium, FIPS 204) dijital imza algoritmasÄ± kullanÄ±lÄ±r.
+
+Sunucu, anahtar deÄŸiÅŸimi mesajÄ±nÄ± imzalar. Ä°stemci ise sunucunun aÃ§Ä±k anahtarÄ±nÄ± kullanarak imzayÄ± doÄŸrular. Bu mekanizma, sahte sunucu ve ortadaki adam saldÄ±rÄ±sÄ± riskini azaltmayÄ± amaÃ§lar.
+
+### AES-128
+
+Proje kapsamÄ±nda AES-128 blok ÅŸifresi harici bir kriptografi kÃ¼tÃ¼phanesi kullanÄ±lmadan uygulanmÄ±ÅŸtÄ±r.
+
+Manuel uygulamada AES algoritmasÄ±nÄ±n temel bileÅŸenleri kullanÄ±lÄ±r:
+
+- SubBytes ve S-box dÃ¶nÃ¼ÅŸÃ¼mÃ¼
+- ShiftRows permÃ¼tasyonu
+- MixColumns dÃ¶nÃ¼ÅŸÃ¼mÃ¼
+- AddRoundKey iÅŸlemi
+- Anahtar geniÅŸletme (Key Expansion)
+
+Manuel AES-128 uygulamasÄ±nÄ±n Ã§Ä±ktÄ±larÄ±, JDK tarafÄ±ndan saÄŸlanan AES uygulamasÄ±nÄ±n Ã§Ä±ktÄ±larÄ±yla karÅŸÄ±laÅŸtÄ±rÄ±lÄ±r.
+
+## Performans Ã–lÃ§Ã¼mleri
+
+DÃ¶rt anahtar deÄŸiÅŸim yÃ¶ntemi iÃ§in aÅŸaÄŸÄ±daki deÄŸerler Ã¶lÃ§Ã¼lÃ¼r:
+
+- **Anahtar Ã¼retme sÃ¼resi:** Anahtar Ã§iftinin veya gerekli kriptografik anahtar malzemesinin oluÅŸturulma sÃ¼resi.
+- **Anahtar deÄŸiÅŸim sÃ¼resi:** Taraflar arasÄ±nda anahtar deÄŸiÅŸimi iÅŸleminin tamamlanma sÃ¼resi.
+- **Anahtar deÄŸiÅŸim boyutu:** Anahtar deÄŸiÅŸimi sÄ±rasÄ±nda aÄŸ Ã¼zerinden aktarÄ±lan veri miktarÄ±.
+
+Her yÃ¶ntem iÃ§in 10 Ã¶lÃ§Ã¼m alÄ±nÄ±r ve sonuÃ§larÄ±n ortalamasÄ± karÅŸÄ±laÅŸtÄ±rma tablosunda gÃ¶sterilir.
+
+## Wireshark ile AÄŸ TrafiÄŸi Analizi
+
+GÃ¼venli ve gÃ¼vensiz haberleÅŸme sÄ±rasÄ±nda oluÅŸan aÄŸ trafiÄŸi Wireshark kullanÄ±larak incelenir.
+
+- GÃ¼vensiz modda mesaj iÃ§eriklerinin aÃ§Ä±k biÃ§imde gÃ¶rÃ¼lebildiÄŸi gÃ¶zlemlenir.
+- GÃ¼venli modda uygulama verilerinin ÅŸifreli olarak aktarÄ±ldÄ±ÄŸÄ± incelenir.
+- Sunucu ve istemci tarafÄ±nda aÄŸ kayÄ±tlarÄ± alÄ±nÄ±r.
+- Her iki mod iÃ§in `.pcapng` formatÄ±nda kayÄ±tlar tutulur.
+
+## Proje YapÄ±sÄ±
+
+Proje, Maven Ã§ok modÃ¼llÃ¼ yapÄ±sÄ± kullanÄ±larak Ã¼Ã§ ana modÃ¼le ayrÄ±lmÄ±ÅŸtÄ±r:
+
+```text
+proje/
+â”œâ”€â”€ pom.xml
+â”œâ”€â”€ mvnw
+â”œâ”€â”€ mvnw.cmd
+â”œâ”€â”€ README.md
+â”‚
+â”œâ”€â”€ istemci/
+â”‚   â”œâ”€â”€ pom.xml
+â”‚   â””â”€â”€ src/
+â”‚       â””â”€â”€ main/java/ktu/guvenlihaberlesme/client/
+â”‚
+â”œâ”€â”€ sunucu/
+â”‚   â”œâ”€â”€ pom.xml
+â”‚   â””â”€â”€ src/
+â”‚       â””â”€â”€ main/java/ktu/guvenlihaberlesme/server/
+â”‚
+â”œâ”€â”€ kutuphane/
+â”‚   â”œâ”€â”€ pom.xml
+â”‚   â””â”€â”€ src/
+â”‚       â”œâ”€â”€ main/java/ktu/guvenlihaberlesme/
+â”‚       â”‚   â”œâ”€â”€ protocol/
+â”‚       â”‚   â””â”€â”€ crypto/
+â”‚       â”‚       â”œâ”€â”€ aes/
+â”‚       â”‚       â”œâ”€â”€ kex/
+â”‚       â”‚       â””â”€â”€ sig/
+â”‚       â””â”€â”€ test/java/
+â”‚
+â”œâ”€â”€ kimlik/
+â”‚   â””â”€â”€ sunucu-mldsa.pub
+â”‚
+â”œâ”€â”€ olcum/
+â”‚   â””â”€â”€ kex.csv
+â”‚
+â””â”€â”€ rapor/
+    â””â”€â”€ kutuphane-bolumleri.md
+```
+
+### ModÃ¼llerin GÃ¶revleri
+
+| ModÃ¼l / KlasÃ¶r | GÃ¶revi |
+|---|---|
+| `istemci` | Sunucuya baÄŸlanma, metin ve PDF gÃ¶nderme, gÃ¼venli/gÃ¼vensiz mod yÃ¶netimi |
+| `sunucu` | Ä°stemci baÄŸlantÄ±larÄ±nÄ± yÃ¶netme, mesajlarÄ± yÃ¶nlendirme, verileri Ã§Ã¶zme ve yeniden ÅŸifreleme |
+| `kutuphane` | Protokol, AES, anahtar deÄŸiÅŸimi ve dijital imza iÅŸlemleri |
+| `kimlik` | Sunucu kimlik doÄŸrulamasÄ±nda kullanÄ±lan aÃ§Ä±k anahtar |
+| `olcum` | Kriptografik performans Ã¶lÃ§Ã¼m kayÄ±tlarÄ± |
+| `rapor` | Proje teknik raporlarÄ± |
+
+**Not:** Sunucunun Ã¶zel ML-DSA anahtarÄ± gizli tutulmalÄ±dÄ±r. Ã–zel anahtar Git deposuna eklenmemelidir.
+
+## KullanÄ±lan Teknolojiler
 
 - Java 17
 - Apache Maven
-- TCP Socket
-- AES-128
-- RSA-2048
-- DH-2048
-- ECDH-P256
-- ML-KEM-768
-- ML-DSA-65
-- SHA-256
+- JDK Cryptography API
+- Bouncy Castle (`bcprov-jdk18on`)
+- Wireshark
+- Git ve GitHub
 
-## 3. Dosya ve Paket Yapısı
+## Kurulum ve Derleme
 
-```text
-istemci/
-├── src/
-│   ├── main/
-│   │   └── java/
-│   │       └── ktu/
-│   │           └── guvenlihaberlesme/
-│   │               └── client/
-│   │                   ├── Istemci.java
-│   │                   ├── ClientConfig.java
-│   │                   ├── ClientConnection.java
-│   │                   ├── MesajYonetici.java
-│   │                   ├── DosyaYonetici.java
-│   │                   ├── AktarimProtokolu.java
-│   │                   ├── GuvenliOturumKurucu.java
-│   │                   ├── KonsolYonetici.java
-│   │                   ├── KonsolGirdiYonetici.java
-│   │                   └── KonsolCiktiYonetici.java
-│   └── test/
-│       └── java/
-├── pom.xml
-└── README.md
+Projeyi bilgisayarÄ±nÄ±za klonladÄ±ktan sonra proje ana dizinine geÃ§in.
+
+TÃ¼m modÃ¼lleri temizleyip derlemek ve testleri Ã§alÄ±ÅŸtÄ±rmak iÃ§in:
+
+```bash
+./mvnw clean package
 ```
 
-### Sınıfların Görevleri
-
-| Sınıf | Görevi |
-|---|---|
-| `Istemci` | İstemci uygulamasının başlangıç noktasıdır. Bağlantı, mesaj ve dosya işlemlerini koordine eder. |
-| `ClientConfig` | İstemci bağlantı ve çalışma ayarlarını yönetir. |
-| `ClientConnection` | Sunucu ile TCP bağlantısını ve mesaj alışverişini yönetir. |
-| `MesajYonetici` | Mesajların AES ile şifrelenmesi ve çözülmesi işlemlerini gerçekleştirir. |
-| `DosyaYonetici` | PDF gönderme, alma, dosya parçalarını işleme ve bütünlük kontrolünü yönetir. |
-| `AktarimProtokolu` | PDF aktarımına ait metadata ve onay mesajlarının serileştirilmesini ve ayrıştırılmasını sağlar. |
-| `GuvenliOturumKurucu` | Güvenli oturumun anahtar değişimi ve sunucu kimlik doğrulama aşamalarını yürütür. |
-| `KonsolYonetici` | Kullanıcı menüsünü ve uygulama akışını yönetir. |
-| `KonsolGirdiYonetici` | Kullanıcı girdilerini ve bekleyen konsol olaylarını yönetir. |
-| `KonsolCiktiYonetici` | Kullanıcıya gösterilecek mesajları ve işlem sonuçlarını düzenler. |
-
-## 4. Haberleşme Modları
-
-### GÜVENLİ Mod
-
-Güvenli haberleşme seçildiğinde:
-
-1. Sunucu ile güvenli oturum kurulumu başlatılır.
-2. İstemci sunucunun ML-DSA-65 kimliğini doğrular.
-3. AES-128 anahtarı seçilen anahtar değişim yöntemiyle oluşturulur.
-4. Mesaj ve dosya verileri AES-128 kullanılarak şifrelenir.
-5. Şifreli veriler sunucuya gönderilir.
-
-Desteklenen anahtar değişim yöntemleri:
-
-| Yöntem | Açıklama |
-|---|---|
-| RSA-2048 | RSA tabanlı anahtar aktarımı |
-| DH-2048 | Diffie-Hellman anahtar değişimi |
-| ECDH-P256 | Eliptik eğri tabanlı anahtar değişimi |
-| ML-KEM-768 | Kuantum sonrası anahtar kapsülleme |
-
-### GÜVENSİZ Mod
-
-Bu modda mesaj ve dosya verileri AES ile şifrelenmeden gönderilir. Güvenli oturum kurulumu ve anahtar değişimi gerçekleştirilmez.
-
-## 5. Metin Mesajı Gönderimi
-
-İstemci, kullanıcıdan alınan metin mesajını seçilen haberleşme moduna göre işler.
-
-- GÜVENLİ modda mesaj AES-128 ile şifrelenir.
-- GÜVENSİZ modda mesaj doğrudan gönderilir.
-- Sunucu mesajı hedef istemciye iletir.
-- Alıcı istemci, güvenli modda gelen mesajı AES-128 ile çözer.
-
-## 6. PDF Dosya Gönderimi
-
-İstemci PDF dosyalarını parçalar hâlinde gönderir.
-
-Dosya aktarımında kullanılan mesaj türleri:
-
-- `FILE_META`: Dosya bilgilerini ve aktarım kimliğini taşır.
-- `FILE_CHUNK`: Dosyanın parçalarını taşır.
-- `FILE_END`: Dosya aktarımının tamamlandığını ve bütünlük bilgilerini bildirir.
-- `ACK`: Dosyanın alıcı tarafından doğrulanmasına ilişkin onay bilgisini taşır.
-
-Dosya aktarımında:
-
-- Parça boyutu 64 KiB olarak belirlenmiştir.
-- Dosyanın boyutu takip edilir.
-- SHA-256 özeti hesaplanır.
-- Alıcı tarafta dosya boyutu ve SHA-256 özeti karşılaştırılır.
-- Alınan PDF dosyaları `alinan/` klasörüne kaydedilir.
-
-Her dosya aktarımı için UUID tabanlı benzersiz bir aktarım kimliği kullanılır. Böylece farklı dosya aktarımlarına ait onay mesajlarının birbirinden ayrılması sağlanır.
-
-**Not:** ACK mesajlarının sunucu üzerinden doğru göndericiye yönlendirilmesi, sunucu tarafındaki aktarım rotası desteğinin de tamamlanmasını gerektirir.
-
-## 7. Kurulum
-
-Proje ana dizininden aşağıdaki komutla istemci modülünün bağımlılıklarıyla birlikte derlemesini gerçekleştirin:
+Windows PowerShell Ã¼zerinde:
 
 ```powershell
-.\mvnw.cmd -pl istemci -am clean package
+.\mvnw.cmd clean package
 ```
 
-## 8. Uygulamayı Çalıştırma
+Bu komut, kÃ¼tÃ¼phane, sunucu ve istemci modÃ¼llerini birlikte derler ve mevcut testleri Ã§alÄ±ÅŸtÄ±rÄ±r.
 
-İlk olarak sunucunun çalışır durumda olması gerekir.
+## Ã‡alÄ±ÅŸtÄ±rma
 
-Ardından proje ana dizininde istemciyi çalıştırın:
+Uygulama en az iki bilgisayarda Ã§alÄ±ÅŸtÄ±rÄ±lacak ÅŸekilde tasarlanmÄ±ÅŸtÄ±r:
 
-```powershell
-.\mvnw.cmd -f istemci\pom.xml exec:java "-Dexec.mainClass=ktu.guvenlihaberlesme.client.Istemci"
-```
+- Birinci bilgisayar: Sunucu.
+- Ä°kinci bilgisayar: Ä°ki istemci.
 
-İkinci istemci için ayrı bir terminal açarak aynı komutu tekrar çalıştırın.
+Sunucu baÅŸlatÄ±ldÄ±ktan sonra istemciler sunucunun IP adresi ve portu Ã¼zerinden baÄŸlantÄ± kurar. Ä°stemci baÅŸlatÄ±lÄ±rken haberleÅŸme modu ve anahtar deÄŸiÅŸim yÃ¶ntemi seÃ§ilir.
 
-İki istemci de sunucuya bağlandıktan sonra metin mesajı veya PDF gönderimi gerçekleştirilebilir.
+GÃ¼venli modda anahtar kurulumu ve sunucu kimlik doÄŸrulamasÄ± tamamlandÄ±ktan sonra metin ve PDF aktarÄ±mÄ± gerÃ§ekleÅŸtirilebilir.
 
-## 9. Testler
 
-İstemci modülünde aşağıdaki senaryoların test edilmesi hedeflenmektedir:
-
-- Güvenli ve güvensiz modda metin mesajı gönderimi
-- Güvenli ve güvensiz modda PDF aktarımı
-- Farklı anahtar değişim yöntemleriyle güvenli oturum kurulması
-- PDF dosya boyutu ve SHA-256 bütünlük kontrolü
-- Birden fazla PDF aktarımının birbirinden ayrılması
-- Alıcı onaylarının doğru aktarım kimliğiyle eşleştirilmesi
-- Hatalı veya eksik dosya aktarımının yönetilmesi
-
-## 10. Modül Bilgileri
-
-- **Modül adı:** `istemci`
-- **Group ID:** `ktu.guvenlihaberlesme`
-- **Artifact ID:** `istemci`
-- **Java sürümü:** 17
-- **Build aracı:** Maven
