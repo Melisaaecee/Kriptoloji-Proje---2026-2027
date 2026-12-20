@@ -97,6 +97,32 @@ KeyExchange.ClientResult result = kex.respond(kexInitVerisi);   // imza tutmazsa
 
 Sunucu ve istemci dallarındaki `AesCbc`, bir `Aes128BlockCipher` alır. Uygulamada kütüphanesiz AES'i kullanmak için `new AesCbc(new JdkAes128())` yerine `new AesCbc(new ManualAes128())` yazmak yeterlidir. İkisi aynı girdiye aynı çıktıyı verir (`ManualAes128Test`), bu yüzden iki taraftan biri manuel, diğeri JDK AES kullansa bile haberleşme bozulmaz.
 
+## Doğrulamalı kanal: AES-128-CBC + HMAC-SHA256 (Encrypt-then-MAC)
+
+`AesCbc` tek başına verinin değiştirilmediğini kanıtlamaz: IV'deki bir bit çevrilirse ilk düz metin bloğundaki aynı bit çevrilir, eski mesajlar tekrar gönderilebilir, sıraları değiştirilebilir. Güvenli modda bunun yerine `GuvenliKanal` kullanılır:
+
+- `HmacSha256`: kütüphanesiz HMAC-SHA256 (RFC 2104). Yalnızca SHA-256 JDK'den alınır. RFC 4231 vektörleri ve 500 rastgele girdide JDK `HmacSHA256` çıktısıyla karşılaştırılır.
+- `Hkdf`: HKDF-SHA256 (RFC 5869), `HmacSha256` üzerine kurulu.
+- `OturumAnahtarlari`: anahtar değişiminden gelen 16 baytlık anahtardan HKDF ile ayrı AES anahtarı (16 bayt) ve MAC anahtarı (32 bayt) türetir. `KeyExchange` arayüzü değişmez.
+- `GuvenliKanal`: `etiket = HMAC(mac anahtarı, [yön][sıra no][mesaj tipi][IV ‖ şifreli])`, ağdaki veri `[IV][şifreli][32 bayt etiket]`. Alıcı önce etiketi doğrular, sonra çözer. Değiştirme, tekrar, sıra değiştirme, tip değiştirme ve geri yansıtma `AEADBadTagException` verir. Sıra numarası ağda gönderilmez, iki taraf da sayar.
+
+```java
+// İstemci, anahtar değişiminden sonra:
+GuvenliKanal kanal = GuvenliKanal.istemci(result.aesKey());
+byte[] giden = kanal.sifrele(MessageType.FILE_CHUNK, parca);   // çerçeve tipiyle aynı tip verilir
+byte[] gelen = kanal.coz(mesaj.tip(), mesaj.veri());           // etiket tutmazsa AEADBadTagException
+
+// Sunucu, her istemci bağlantısı için ayrı:
+GuvenliKanal kanal = GuvenliKanal.sunucu(server.complete(toServer));
+```
+
+Entegrasyonda dikkat edilecekler:
+
+- Her bağlantı için **bir** `GuvenliKanal` nesnesi olur; sunucuda her istemcinin kendi kanalı vardır. Sunucu bir istemciden gelen veriyi o istemcinin kanalıyla çözer, diğer istemcinin kanalıyla yeniden şifreler.
+- `sifrele(..)` çıktıları ağa üretildikleri sırayla yazılmalıdır. Aynı sokete birden çok thread yazıyorsa `sifrele(..)` ve `Cerceve.yaz(..)` aynı kilit altında yapılmalıdır.
+- `coz(..)` hata verirse bağlantı kapatılmalıdır; sayaçlar artık eşleşmez.
+- Şifreli gönderilen her mesaj (`TEXT_MSG`, `FILE_META`, `FILE_CHUNK`, `FILE_END`, PDF `ACK`) kanaldan geçmelidir. Şifresiz giden `ERROR`, `PEER_STATUS` ve el sıkışma mesajları bu korumanın dışındadır.
+
 ## Durum ve sınırlar
 
 - `ManualAes128` kütüphanesiz AES-128'dir (S-box, ShiftRows, MixColumns, AddRoundKey, anahtar genişletme). `ManualAes128Test` onu FIPS 197 örneğiyle ve 1000 rastgele blokta JDK çıktısıyla karşılaştırır.
