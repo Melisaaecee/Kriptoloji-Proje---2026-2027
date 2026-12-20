@@ -2,6 +2,7 @@
 package ktu.guvenlihaberlesme.client;
 
 import java.nio.file.Path;
+import java.util.List;
 
 public final class KonsolCiktiYonetici {
 
@@ -16,14 +17,71 @@ public final class KonsolCiktiYonetici {
 
         System.out.println(
                 "Durum: " + hedefKimlik
-                        + (karsiHazirMi ? " hazır" : " hazır değil"));
+                        + (karsiHazirMi ? " hazir" : " hazir degil"));
 
         System.out.println("Mod: " + mod);
         System.out.println();
-        System.out.println("1 - Mesaj gönder");
-        System.out.println("2 - PDF gönder");
-        System.out.println("0 - Çıkış");
-        System.out.print("Seçiminiz: ");
+        System.out.println("1 - Mesaj gonder");
+        System.out.println("2 - PDF gonder");
+        System.out.println("3 - Gelen mesajlar ve dosyalar");
+        System.out.println("0 - Cikis");
+        System.out.print("Seciminiz: ");
+    }
+
+    public void gelenlerMenuGoster(int mesajSayisi, int dosyaSayisi) {
+
+        System.out.println();
+        System.out.println("========== GELENLER ==========");
+        System.out.println("1 - Gelen mesajlari goruntule ( " + mesajSayisi + ")");
+        System.out.println("2 - Gelen PDF dosyalarini goruntule ( " + dosyaSayisi + ")");
+        System.out.println("3 - Ana menuye don");
+        System.out.print("Seciminiz: ");
+    }
+
+    public void gelenMesajlariGoster(List<String> mesajlar) {
+
+        System.out.println();
+        System.out.println("========== GELEN MESAJLAR ==========");
+
+        if (mesajlar.isEmpty()) {
+            System.out.println("Henuz gelen mesaj yok.");
+            return;
+        }
+
+        int sayac = 1;
+
+        for (String mesaj : mesajlar) {
+            System.out.println();
+            System.out.println("Mesaj " + sayac++);
+            System.out.println("------------------------------");
+            System.out.println(mesaj);
+        }
+
+        System.out.println();
+        System.out.println("Toplam mesaj: " + mesajlar.size());
+    }
+
+    public void gelenDosyalariGoster(List<Path> dosyalar) {
+
+        System.out.println();
+        System.out.println("========== GELEN PDF DOSYALARI ==========");
+
+        if (dosyalar.isEmpty()) {
+            System.out.println("Henuz gelen PDF yok.");
+            return;
+        }
+
+        int sayac = 1;
+
+        for (Path dosya : dosyalar) {
+            System.out.println();
+            System.out.println("Dosya " + sayac++);
+            System.out.println("Ad: " + dosya.getFileName());
+            System.out.println("Kayit yolu: " + dosya);
+        }
+
+        System.out.println();
+        System.out.println("Toplam PDF: " + dosyalar.size());
     }
 
     public void mesajIstegiGoster() {
@@ -31,16 +89,16 @@ public final class KonsolCiktiYonetici {
     }
 
     public void pdfYoluIstegiGoster() {
-        System.out.print("PDF dosyasının yolu: ");
+        System.out.print("PDF dosyasinin yolu: ");
     }
 
     public void gonderimBasarili() {
-        System.out.println(">>> Gönderildi");
+        System.out.println(">>> Gonderildi");
     }
 
     public void pdfGonderimiBekleniyor() {
         System.out.println(
-                ">>> PDF sunucuya gönderildi. Alıcı onayı bekleniyor.");
+                ">>> PDF sunucuya gonderildi. Alici onayi bekleniyor.");
     }
 
     public void pdfAckGoster(AktarimProtokolu.Ack ack) {
@@ -49,31 +107,14 @@ public final class KonsolCiktiYonetici {
 
         if (ack.basarili()) {
             System.out.println(
-                    ">>> PDF alıcıya başarıyla teslim edildi.");
+                    ">>> PDF aliciya basariyla teslim edildi.");
             System.out.println(
-                    ">>> Alıcının SHA-256 ve boyut doğrulaması başarılı.");
+                    ">>> Alicinin SHA-256 ve boyut dogrulamasi basarili.");
         } else {
             System.err.println(
-                    "[PDF TESLİM EDİLEMEDİ] " + ack.mesaj());
+                    "[PDF TESLIM EDILEMEDI] " + ack.mesaj());
         }
 
-        System.out.println();
-    }
-
-    public void gelenMesajiGoster(String gonderen, String mesaj) {
-
-        System.out.println();
-        System.out.println("[" + gonderen + "]");
-        System.out.println(mesaj);
-        System.out.println();
-    }
-
-    public void gelenDosyayiGoster(String gonderen, Path dosya) {
-
-        System.out.println();
-        System.out.println("[" + gonderen + "]");
-        System.out.println("PDF alındı.");
-        System.out.println(">>> Kaydedildi: " + dosya);
         System.out.println();
     }
 
@@ -88,50 +129,49 @@ public final class KonsolCiktiYonetici {
         switch (durum) {
 
             case "READY" ->
-                    System.out.println(
-                            "\n[" + peer
-                                    + " hazır. Mesaj ve dosya gönderebilirsiniz.]");
+                System.out.println(
+                        "\n[" + peer
+                                + " hazir. Mesaj ve dosya gonderebilirsiniz.]");
 
             case "WAITING" ->
-                    System.out.println(
-                            "\n[" + peer + " henüz hazır değil.]");
+                System.out.println(
+                        "\n[" + peer + " henuz hazir degil.]");
 
             case "DISCONNECTED" ->
-                    System.out.println(
-                            "\n[" + peer + " bağlantıyı kapattı.]");
+                System.out.println(
+                        "\n[" + peer + " baglantiyi kapatti.]");
 
             default ->
-                    System.err.println(
-                            "\n[HATA] Bilinmeyen istemci durumu.");
+                System.err.println(
+                        "\n[HATA] Bilinmeyen istemci durumu.");
         }
     }
 
     public void baglantiKapandi() {
-
         System.out.println();
-        System.out.println("Sunucu bağlantısı kapandı.");
+        System.out.println("Sunucu baglantisi kapandi.");
     }
 
     public void gonderimEngellendi() {
 
         System.out.println();
         System.out.println(
-                "Karşı istemci hazır olmadığı için gönderim yapılamıyor.");
+                "Karsi istemci hazir olmadigi icin gonderim yapilamiyor.");
     }
 
     public void gecersizSecim() {
-        System.out.println("Geçersiz seçim. Tekrar deneyin.");
+        System.out.println("Gecersiz secim. Tekrar deneyin.");
     }
 
     public void bosMesajUyarisi() {
-        System.out.println("Mesaj boş olamaz.");
+        System.out.println("Mesaj bos olamaz.");
     }
 
     public void pdfYoluBosUyarisi() {
-        System.out.println("PDF dosyasının yolu boş olamaz.");
+        System.out.println("PDF dosyasinin yolu bos olamaz.");
     }
 
     public void sonrakiIslemIstegiGoster() {
-        System.out.print("Menü için Enter, çıkış için 0: ");
+        System.out.print("Menu icin Enter, cikis icin 0: ");
     }
 }
