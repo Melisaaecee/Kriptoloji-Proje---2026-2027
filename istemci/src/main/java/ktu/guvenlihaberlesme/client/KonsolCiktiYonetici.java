@@ -88,6 +88,14 @@ public final class KonsolCiktiYonetici {
         System.out.print("Mesaj: ");
     }
 
+    public void sunucuImzasiDogrulandi() {
+        System.out.println("[+] Sunucu ML-DSA-65 imzasi dogrulandi.");
+    }
+
+    public void oturumAnahtariKuruldu() {
+        System.out.println("[+] AES-128 oturum anahtari kuruldu.");
+    }
+
     public void pdfYoluIstegiGoster() {
         System.out.print("PDF dosyasinin yolu: ");
     }
@@ -145,6 +153,12 @@ public final class KonsolCiktiYonetici {
                 System.err.println(
                         "\n[HATA] Bilinmeyen istemci durumu.");
         }
+    }
+
+    public void sunucuAnahtariYuklendi(String parmakIzi) {
+        System.out.println();
+        System.out.println("[+] Sunucu acik anahtari dosyadan yuklendi.");
+        System.out.println("[+] Sunucu parmak izi: " + parmakIzi);
     }
 
     public void baglantiKapandi() {

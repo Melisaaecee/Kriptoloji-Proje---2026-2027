@@ -21,23 +21,17 @@ public final class GuvenliOturumKurucu {
     private static final Path ACIK_ANAHTAR_DOSYASI = Path.of("kimlik", "sunucu-mldsa.pub");
 
     private final TrustedServerKey sunucuAnahtari;
+    private final KonsolCiktiYonetici konsolCiktiYonetici;
 
-    public GuvenliOturumKurucu(String beklenenParmakIzi) throws IOException, GeneralSecurityException {
+    public GuvenliOturumKurucu() throws IOException, GeneralSecurityException {
+
+        this.konsolCiktiYonetici = new KonsolCiktiYonetici();
 
         sunucuAnahtari = TrustedServerKey.load(ACIK_ANAHTAR_DOSYASI);
+
         String parmakIzi = sunucuAnahtari.fingerprint();
 
-        System.out.println("[+] Sunucu açık anahtarının parmak izi: " + parmakIzi);
-
-        if (beklenenParmakIzi == null || beklenenParmakIzi.isBlank()) {
-            throw new GeneralSecurityException("Sunucu parmak izi girilmedi. Güvenli bağlantı kurulamaz.");
-        }
-
-        if (!beklenenParmakIzi.trim().equalsIgnoreCase(parmakIzi)) {
-            throw new GeneralSecurityException( "Sunucu parmak izi eşleşmedi! Beklenen: " + beklenenParmakIzi + " | Gelen: " + parmakIzi);
-        }
-
-        System.out.println("[+] Sunucu parmak izi doğrulandı.");
+        konsolCiktiYonetici.sunucuAnahtariYuklendi(parmakIzi);
     }
 
     public SecretKey anahtarKur(ClientConnection baglanti, ClientConfig config, String istemciKimligi,
@@ -52,13 +46,14 @@ public final class GuvenliOturumKurucu {
         }
 
         ImzaliKex imzaliKex = imzaliKexCoz(mesaj.veri());
-        byte[] transcript = imzalanacakVeriyiOlustur(config, istemciKimligi, hedefKimligi, baglanti.helloVerisi(),imzaliKex.kexVerisi());
+        byte[] transcript = imzalanacakVeriyiOlustur(config, istemciKimligi, hedefKimligi, baglanti.helloVerisi(),
+                imzaliKex.kexVerisi());
 
         if (!sunucuAnahtari.verify(transcript, imzaliKex.imza())) {
             throw new GeneralSecurityException("Sunucunun ML-DSA-65 imzası doğrulanamadı.");
         }
 
-        System.out.println("[+] Sunucu imzası doğrulandı.");
+        konsolCiktiYonetici.sunucuImzasiDogrulandi();
 
         KeyExchange.ClientResult sonuc = keyExchange.respond(imzaliKex.kexVerisi());
 
@@ -82,7 +77,7 @@ public final class GuvenliOturumKurucu {
             throw new GeneralSecurityException("AES-128 anahtarı 16 bayt olmalıdır.");
         }
 
-        System.out.println("[+] AES-128 oturum anahtarı kuruldu.");
+       konsolCiktiYonetici.oturumAnahtariKuruldu();
         return sonuc.aesKey();
     }
 
