@@ -2,12 +2,12 @@
 Kriptoloji_Grup_Projesi_2026_2027.pdf
 target/
 
-.vscode/
-alinan/
-test_gelen/
-
-# ML-DSA gizli anahtarı (sunucu kimliği) depoya girmez
+# ML-DSA gizli anahtarları depoya girmez
 *.key
 kimlik/
 kimlik_*/
 
+# Geliştirme ortamı ve alınan dosyalar
+.vscode/
+alinan/
+test_gelen/

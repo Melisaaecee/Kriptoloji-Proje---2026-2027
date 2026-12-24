@@ -106,18 +106,6 @@ public final class KonsolGirdiYonetici {
         }
     }
 
-    public void temizle() {
-
-        synchronized (kuyrukKilidi) {
-
-            bekleyenOlaylar.clear();
-
-            olayKuyrugu.removeIf(
-                    olay -> olay.tur()
-                            == OlayTuru.KULLANICI_GIRDISI);
-        }
-    }
-
     public void kapat() {
 
         synchronized (kuyrukKilidi) {

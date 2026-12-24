@@ -1,7 +1,7 @@
 
 package ktu.guvenlihaberlesme.client;
 
-import ktu.guvenlihaberlesme.crypto.aes.AesCbc;
+import ktu.guvenlihaberlesme.crypto.kanal.GuvenliKanal;
 import ktu.guvenlihaberlesme.protocol.MessageType;
 
 import javax.crypto.SecretKey;
@@ -12,70 +12,108 @@ import java.security.GeneralSecurityException;
 public final class MesajYonetici {
 
     private final ClientConnection baglanti;
-    private final AesCbc sifreleyici;
-    private final byte[] aesAnahtari;
+    private final GuvenliKanal guvenliKanal;
+
     private final String kimlik;
     private final String hedefKimlik;
 
+    /*
+     * Şifreleme ve sokete yazma aynı kilit altında tutulur.
+     * Böylece kanalın sıra numarası ile TCP gönderim sırası eşleşir.
+     */
+    private final Object gondermeKilidi = new Object();
+
+    /*
+     * Gelen mesajların çözülme sırasını korur.
+     */
+    private final Object almaKilidi = new Object();
+
     public MesajYonetici(
             ClientConnection baglanti,
-            AesCbc sifreleyici,
             SecretKey aesAnahtari,
             String kimlik,
-            String hedefKimlik) {
+            String hedefKimlik) throws GeneralSecurityException {
 
         this.baglanti = baglanti;
-        this.sifreleyici = sifreleyici;
-        this.aesAnahtari = aesAnahtari == null
-                ? null
-                : aesAnahtari.getEncoded().clone();
-
         this.kimlik = kimlik;
         this.hedefKimlik = hedefKimlik;
+
+        this.guvenliKanal = aesAnahtari == null
+                ? null
+                : GuvenliKanal.istemci(aesAnahtari);
+    }
+
+    /**
+     * Mesajı moduna göre şifreleyerek sunucuya gönderir.
+     * Güvenli modda şifreleme ve gönderim tek kilit altında yapılır.
+     */
+    public void mesajGonder(MessageType tip, byte[] duzVeri)
+            throws IOException, GeneralSecurityException {
+
+        if (tip == null || duzVeri == null) {
+            throw new IllegalArgumentException(
+                    "Mesaj tipi ve veri boş olamaz.");
+        }
+
+        synchronized (gondermeKilidi) {
+
+            byte[] gonderilecekVeri;
+
+            if (guvenliKanal == null) {
+                gonderilecekVeri = duzVeri.clone();
+            } else {
+                gonderilecekVeri = guvenliKanal.sifrele(tip, duzVeri);
+            }
+
+            baglanti.mesajGonder(tip, gonderilecekVeri);
+        }
+    }
+
+    /**
+     * Sunucudan gelen mesajı kendi mesaj tipiyle çözer.
+     */
+    public byte[] coz(MessageType tip, byte[] sifreliVeri)
+            throws GeneralSecurityException {
+
+        if (tip == null || sifreliVeri == null) {
+            throw new IllegalArgumentException(
+                    "Mesaj tipi ve veri boş olamaz.");
+        }
+
+        synchronized (almaKilidi) {
+
+            if (guvenliKanal == null) {
+                return sifreliVeri.clone();
+            }
+
+            return guvenliKanal.coz(tip, sifreliVeri);
+        }
+    }
+
+    public String gelenMesajiCoz(
+            MessageType tip,
+            byte[] sifreliVeri) throws GeneralSecurityException {
+
+        return new String(
+                coz(tip, sifreliVeri),
+                StandardCharsets.UTF_8);
     }
 
     public void metinGonder(String metin)
             throws IOException, GeneralSecurityException {
 
         if (metin == null || metin.isBlank()) {
-            throw new IllegalArgumentException("Mesaj boş olamaz.");
+            throw new IllegalArgumentException(
+                    "Mesaj boş olamaz.");
         }
 
-        byte[] veri = metin.getBytes(StandardCharsets.UTF_8);
-
-        baglanti.mesajGonder(
+        mesajGonder(
                 MessageType.TEXT_MSG,
-                sifrele(veri));
+                metin.getBytes(StandardCharsets.UTF_8));
 
         System.out.println();
         System.out.println("[" + kimlik + "] " + metin);
         System.out.println(">>> Gönderildi");
-    }
-
-    public String gelenMesajiCoz(byte[] veri)
-            throws GeneralSecurityException {
-
-        return new String(coz(veri), StandardCharsets.UTF_8);
-    }
-
-    byte[] sifrele(byte[] veri)
-            throws GeneralSecurityException {
-
-        if (aesAnahtari == null) {
-            return veri.clone();
-        }
-
-        return sifreleyici.encrypt(aesAnahtari, veri);
-    }
-
-    byte[] coz(byte[] veri)
-            throws GeneralSecurityException {
-
-        if (aesAnahtari == null) {
-            return veri.clone();
-        }
-
-        return sifreleyici.decrypt(aesAnahtari, veri);
     }
 
     public String getKimlik() {
@@ -87,6 +125,6 @@ public final class MesajYonetici {
     }
 
     public boolean guvenliMi() {
-        return aesAnahtari != null;
+        return guvenliKanal != null;
     }
 }

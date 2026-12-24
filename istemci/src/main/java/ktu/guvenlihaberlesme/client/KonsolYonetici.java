@@ -7,6 +7,9 @@ import java.security.GeneralSecurityException;
 import java.util.Set;
 import java.util.Scanner;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.ArrayDeque;
+import java.util.Deque;
+import java.util.ArrayList;
 
 public final class KonsolYonetici {
 
@@ -14,7 +17,8 @@ public final class KonsolYonetici {
         MENU,
         MESAJ_GIRISI,
         PDF_YOLU,
-        SONRASI
+        SONRASI,
+        GELENLER_MENU
     }
 
     private record PeerDurum(String durum, String peer) {
@@ -30,8 +34,10 @@ public final class KonsolYonetici {
     private final KonsolGirdiYonetici girdiYonetici;
     private final KonsolCiktiYonetici ciktiYonetici;
 
-    private final Set<String> beklenenAktarimlar =
-            ConcurrentHashMap.newKeySet();
+    private final Deque<String> gelenMesajlar = new ArrayDeque<>();
+    private final Deque<Path> gelenDosyalar = new ArrayDeque<>();
+
+    private final Set<String> beklenenAktarimlar = ConcurrentHashMap.newKeySet();
 
     private volatile boolean calisiyor = true;
     private boolean karsiHazirMi;
@@ -62,8 +68,7 @@ public final class KonsolYonetici {
         while (calisiyor) {
 
             try {
-                KonsolGirdiYonetici.Olay olay =
-                        girdiYonetici.sonrakiOlayiAl();
+                KonsolGirdiYonetici.Olay olay = girdiYonetici.sonrakiOlayiAl();
 
                 olayiIsle(olay);
 
@@ -77,8 +82,7 @@ public final class KonsolYonetici {
 
     private void olayiIsle(KonsolGirdiYonetici.Olay olay) {
 
-        if (olay.tur()
-                == KonsolGirdiYonetici.OlayTuru.KULLANICI_GIRDISI) {
+        if (olay.tur() == KonsolGirdiYonetici.OlayTuru.KULLANICI_GIRDISI) {
 
             girdiYonetici.girdiBekleniyor(false);
             bekleyenOlaylariIsle();
@@ -90,15 +94,12 @@ public final class KonsolYonetici {
             return;
         }
 
-        if (olay.tur()
-                == KonsolGirdiYonetici.OlayTuru.GIRDI_SONU) {
-
+        if (olay.tur() == KonsolGirdiYonetici.OlayTuru.GIRDI_SONU) {
             calisiyor = false;
             return;
         }
 
-        if (olay.tur()
-                == KonsolGirdiYonetici.OlayTuru.PEER_STATUS) {
+        if (olay.tur() == KonsolGirdiYonetici.OlayTuru.PEER_STATUS) {
 
             if (girdiYonetici.girdiBekleniyor()) {
 
@@ -106,23 +107,13 @@ public final class KonsolYonetici {
                 girdiYonetici.bekleyenOlaylariEkle(olay);
 
             } else {
-
                 peerDurumunuIsle((String) olay.veri());
-
-                if (calisiyor
-                        && karsiHazirMi
-                        && durum == Durum.MENU) {
-
-                    menuyuGoster();
-                }
             }
 
             return;
         }
 
-        if (olay.tur()
-                == KonsolGirdiYonetici.OlayTuru.BAGLANTI_KAPANDI) {
-
+        if (olay.tur() == KonsolGirdiYonetici.OlayTuru.BAGLANTI_KAPANDI) {
             agOlayiniIsle(olay);
             return;
         }
@@ -140,8 +131,7 @@ public final class KonsolYonetici {
 
         while ((olay = girdiYonetici.bekleyenOlayiAl()) != null) {
 
-            if (olay.tur()
-                    == KonsolGirdiYonetici.OlayTuru.PEER_STATUS) {
+            if (olay.tur() == KonsolGirdiYonetici.OlayTuru.PEER_STATUS) {
 
                 peerDurumunuIsle((String) olay.veri());
 
@@ -161,29 +151,26 @@ public final class KonsolYonetici {
         switch (olay.tur()) {
 
             case GELEN_MESAJ ->
-                    ciktiYonetici.gelenMesajiGoster(
-                            hedefKimlik,
-                            (String) olay.veri());
+                gelenMesajlar.addLast((String) olay.veri());
 
             case GELEN_DOSYA ->
-                    ciktiYonetici.gelenDosyayiGoster(
-                            hedefKimlik,
-                            (Path) olay.veri());
+                gelenDosyalar.addLast((Path) olay.veri());
 
             case PDF_ACK ->
-                    pdfAckIsle((AktarimProtokolu.Ack) olay.veri());
+                pdfAckIsle((AktarimProtokolu.Ack) olay.veri());
 
             case HATA ->
-                    ciktiYonetici.hataGoster(
-                            (String) olay.veri());
+                ciktiYonetici.hataGoster(
+                        (String) olay.veri());
 
             case BAGLANTI_KAPANDI -> {
                 ciktiYonetici.baglantiKapandi();
                 calisiyor = false;
+                girdiYonetici.kapat();
             }
 
             case PEER_STATUS ->
-                    peerDurumunuIsle((String) olay.veri());
+                peerDurumunuIsle((String) olay.veri());
 
             default -> {
                 // Kullanıcı girdisi burada işlenmez.
@@ -204,6 +191,14 @@ public final class KonsolYonetici {
 
     private void kullaniciGirdisiniIsle(String giris) {
 
+        if (giris.trim().equals("3")) {
+
+            if (durum == Durum.GELENLER_MENU) {
+                menuyuGoster();
+                return;
+            }
+        }
+
         if (giris.trim().equals("0")) {
             calisiyor = false;
             girdiYonetici.kapat();
@@ -219,33 +214,84 @@ public final class KonsolYonetici {
             case PDF_YOLU -> pdfGonder(giris);
 
             case SONRASI -> sonrakiIslemiIsle(giris);
+
+            case GELENLER_MENU -> gelenlerSeciminiIsle(giris);
         }
     }
 
     private void menuSeciminiIsle(String secim) {
 
-        if (!karsiHazirMi) {
-            ciktiYonetici.gonderimEngellendi();
-            return;
-        }
-
         switch (secim) {
 
             case "1" -> {
+
+                if (!karsiHazirMi) {
+                    ciktiYonetici.gonderimEngellendi();
+                    menuyuGoster();
+                    return;
+                }
+
                 durum = Durum.MESAJ_GIRISI;
                 ciktiYonetici.mesajIstegiGoster();
                 girdiYonetici.girdiBekleniyor(true);
             }
 
             case "2" -> {
+
+                if (!karsiHazirMi) {
+                    ciktiYonetici.gonderimEngellendi();
+                    menuyuGoster();
+                    return;
+                }
+
                 durum = Durum.PDF_YOLU;
                 ciktiYonetici.pdfYoluIstegiGoster();
                 girdiYonetici.girdiBekleniyor(true);
             }
 
+            case "3" -> gelenlerMenuGoster();
+
             default -> {
                 ciktiYonetici.gecersizSecim();
                 menuyuGoster();
+            }
+        }
+    }
+
+    private void gelenlerMenuGoster() {
+
+        durum = Durum.GELENLER_MENU;
+
+        ciktiYonetici.gelenlerMenuGoster(
+                gelenMesajlar.size(),
+                gelenDosyalar.size());
+
+        girdiYonetici.girdiBekleniyor(true);
+    }
+
+    private void gelenlerSeciminiIsle(String secim) {
+
+        switch (secim) {
+
+            case "1" -> {
+
+                ciktiYonetici.gelenMesajlariGoster(
+                        new ArrayList<>(gelenMesajlar));
+
+                gelenlerMenuGoster();
+            }
+
+            case "2" -> {
+
+                ciktiYonetici.gelenDosyalariGoster(
+                        new ArrayList<>(gelenDosyalar));
+
+                gelenlerMenuGoster();
+            }
+
+            default -> {
+                ciktiYonetici.gecersizSecim();
+                gelenlerMenuGoster();
             }
         }
     }
@@ -291,15 +337,14 @@ public final class KonsolYonetici {
         }
 
         try {
-            String aktarimId =
-                    dosyaYonetici.pdfGonder(Path.of(yol.trim()));
+            String aktarimId = dosyaYonetici.pdfGonder(Path.of(yol.trim()));
 
             beklenenAktarimlar.add(aktarimId);
 
             ciktiYonetici.pdfGonderimiBekleniyor();
 
         } catch (IOException | GeneralSecurityException
-                 | RuntimeException e) {
+                | RuntimeException e) {
 
             ciktiYonetici.hataGoster(
                     "PDF gönderilemedi: " + e.getMessage());
@@ -329,7 +374,13 @@ public final class KonsolYonetici {
 
     private void menuyuGoster() {
 
-        if (!karsiHazirMi || !calisiyor) {
+        if (!calisiyor) {
+            girdiYonetici.girdiBekleniyor(false);
+            return;
+        }
+
+        if (!karsiHazirMi) {
+            durum = Durum.MENU;
             girdiYonetici.girdiBekleniyor(false);
             return;
         }
@@ -366,6 +417,10 @@ public final class KonsolYonetici {
             ciktiYonetici.karsiDurumunuGoster(
                     peerDurum.durum(),
                     peerDurum.peer());
+
+            if (karsiHazirMi && durum == Durum.MENU) {
+                menuyuGoster();
+            }
 
         } catch (IllegalArgumentException e) {
 
