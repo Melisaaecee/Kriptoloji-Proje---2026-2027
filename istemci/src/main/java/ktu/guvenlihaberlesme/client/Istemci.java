@@ -47,7 +47,7 @@ public final class Istemci {
                 if (config.getMod() == ClientConfig.Mod.GUVENLI) {
 
                     KeyExchange keyExchange = config.getAnahtarYontemi().create();
-                    GuvenliOturumKurucu kurucu = new GuvenliOturumKurucu(config.getSunucuParmakIzi());
+                    GuvenliOturumKurucu kurucu = new GuvenliOturumKurucu();
 
                     aesAnahtari = kurucu.anahtarKur(baglanti, config, atama[0], atama[1], keyExchange);
                 }
