@@ -10,6 +10,7 @@ import java.net.NetworkInterface;
 import java.net.ServerSocket;
 import java.net.Socket;
 import java.net.SocketException;
+import java.nio.file.Files;
 import java.nio.file.Path;
 import java.security.GeneralSecurityException;
 import java.util.Collections;
@@ -23,10 +24,7 @@ import ktu.guvenlihaberlesme.server.session.OturumAyarlari;
 
 public class Sunucu {
 
-    private static final OturumAyarlari AYARLAR = new OturumAyarlari(
-            Path.of("alinan"),
-            50L * 1024 * 1024,
-            30_000);
+    private OturumAyarlari ayarlar;
 
     // Sunucunun yaşam döngüsü
     private volatile ServerSocket sunucuSoketi;
@@ -44,6 +42,29 @@ public class Sunucu {
 
     // Sunucunun kalıcı ML-DSA kimliği
     private ServerIdentity sunucuKimligi;
+
+    /**
+     * Projenin ana dizinini bulur.
+     * JavaFX veya terminalden başlatılması fark etmez.
+     */
+    private Path projeAnaDizininiBul() throws IOException {
+
+        Path dizin = Path.of("").toAbsolutePath().normalize();
+
+        while (dizin != null) {
+
+            if (Files.isDirectory(dizin.resolve("kimlik"))
+                    && Files.isDirectory(dizin.resolve("sunucu"))
+                    && Files.isDirectory(dizin.resolve("arayuz"))) {
+
+                return dizin;
+            }
+
+            dizin = dizin.getParent();
+        }
+
+        throw new IOException("Proje ana dizini bulunamadı.");
+    }
 
     /**
      * Sunucu olaylarını dinleyecek bileşeni belirler.
@@ -69,9 +90,19 @@ public class Sunucu {
             throw new IllegalStateException("Sunucu zaten çalışıyor.");
         }
 
+        // Her zaman proje kökündeki kimlik klasörünü kullan.
+        Path projeAnaDizini = projeAnaDizininiBul();
+
+        Path kimlikDizini = projeAnaDizini.resolve("kimlik");
+
+        ayarlar = new OturumAyarlari(
+                projeAnaDizini.resolve("alinan"),
+                50L * 1024 * 1024,
+                30_000);
+
         sunucuKimligi = ServerIdentity.loadOrCreate(
-                Path.of("kimlik/sunucu-mldsa.key"),
-                Path.of("kimlik/sunucu-mldsa.pub"));
+                kimlikDizini.resolve("sunucu-mldsa.key"),
+                kimlikDizini.resolve("sunucu-mldsa.pub"));
 
         sunucuSoketi = new ServerSocket(port);
         calisiyor = true;
@@ -167,7 +198,7 @@ public class Sunucu {
                             sayac++,
                             soket,
                             yonlendirici,
-                            AYARLAR,
+                            ayarlar,
                             sunucuKimligi,
                             loglayici);
 
