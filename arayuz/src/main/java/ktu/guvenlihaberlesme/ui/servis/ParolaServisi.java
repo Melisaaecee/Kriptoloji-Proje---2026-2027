@@ -39,7 +39,7 @@ public class ParolaServisi {
 
         if (parolaDahaOnceBelirlenmisMi()) {
             throw new IllegalStateException(
-                    "Sunucu parolası daha önce belirlenmiş."
+                    "Sunucu paroladi daha once belirlenmis."
             );
         }
 
@@ -119,7 +119,7 @@ public class ParolaServisi {
             return ayarlar;
 
         } catch (IOException e) {
-            throw new IllegalStateException("Sunucu güvenlik ayarları okunamadı.",e
+            throw new IllegalStateException("Sunucu guvenlik ayarlari okunamadi.",e
             );
         }
     }

@@ -1,269 +1,341 @@
 
 package ktu.guvenlihaberlesme.ui.ekranlar;
 
+import javafx.application.Platform;
 import javafx.concurrent.Task;
 import javafx.geometry.Insets;
 import javafx.geometry.Pos;
 import javafx.scene.Parent;
 import javafx.scene.control.Button;
 import javafx.scene.control.Label;
+import javafx.scene.control.ScrollPane;
+import javafx.scene.control.TextArea;
 import javafx.scene.control.TextField;
+import javafx.scene.layout.BorderPane;
 import javafx.scene.layout.HBox;
+import javafx.scene.layout.Priority;
 import javafx.scene.layout.VBox;
-import javafx.scene.paint.Color;
-import javafx.scene.text.Font;
 import javafx.animation.KeyFrame;
 import javafx.animation.Timeline;
 import javafx.util.Duration;
-import javafx.application.Platform;
-import javafx.scene.control.TextArea;
 
 import ktu.guvenlihaberlesme.ui.servis.SunucuYonetimServisi;
+import ktu.guvenlihaberlesme.ui.tasarim.ArayuzStilleri;
 
 public class SunucuYonetimEkrani {
 
-    private static final String MOR = "#8B72C8";
-    private static final String ACIK_MOR = "#F1EDFA";
+        private final SunucuYonetimServisi sunucuServisi;
+        private final Runnable cikis;
 
-    private final SunucuYonetimServisi sunucuServisi;
+        private Label durum;
+        private Label baglantiSayisi;
+        private Label mesaj;
 
-    private Label durum;
-    private Label baglantiSayisi;
-    private Label mesaj;
-    private TextField portAlani;
-    private Button baslatButonu;
-    private Button durdurButonu;
-    private Timeline durumGuncelleme;
-    private TextArea islemGunlugu;
+        private TextField portAlani;
 
-    public SunucuYonetimEkrani(SunucuYonetimServisi sunucuServisi) {
-        this.sunucuServisi = sunucuServisi;
-    }
+        private Button baslatButonu;
+        private Button durdurButonu;
+        private Button cikisButonu;
 
-    public Parent olustur() {
+        private Timeline durumGuncelleme;
+        private TextArea islemGunlugu;
 
-        Label baslik = new Label("Sunucu Yönetimi");
-        baslik.setFont(Font.font("Arial", 27));
-        baslik.setTextFill(Color.web("#302A3D"));
-
-        Label durumBasligi = new Label("Sunucu Durumu");
-        durumBasligi.setFont(Font.font("Arial", 14));
-        durumBasligi.setTextFill(Color.web("#77717F"));
-
-        durum = new Label("● Durduruldu");
-        durum.setFont(Font.font("Arial", 18));
-        durum.setTextFill(Color.web("#B64C64"));
-
-        Label portBasligi = new Label("Port");
-        portBasligi.setFont(Font.font("Arial", 14));
-        portBasligi.setTextFill(Color.web("#77717F"));
-        Label gunlukBasligi = new Label("Sunucu İşlem Günlüğü");
-gunlukBasligi.setFont(Font.font("Arial", 16));
-gunlukBasligi.setTextFill(Color.web("#554B63"));
-
-islemGunlugu = new TextArea();
-islemGunlugu.setEditable(false);
-islemGunlugu.setWrapText(true);
-islemGunlugu.setPrefRowCount(14);
-islemGunlugu.setMaxWidth(900);
-islemGunlugu.setPrefHeight(300);
-islemGunlugu.setStyle(
-        "-fx-control-inner-background: #FFFFFF;" +
-        "-fx-font-family: 'Consolas';" +
-        "-fx-font-size: 12px;"
-);
-
-sunucuServisi.olayDinleyicisiAta(log -> {
-    Platform.runLater(() -> {
-        islemGunlugu.appendText(log + "\n");
-    });
-});
-
-        portAlani = new TextField("5000");
-        portAlani.setMaxWidth(180);
-        portAlani.setPromptText("Port numarası");
-
-        baslatButonu = new Button("Sunucuyu Başlat");
-        baslatButonu.setPrefSize(180, 42);
-        baslatButonu.setStyle(
-                "-fx-background-color: " + MOR + ";" +
-                "-fx-text-fill: white;" +
-                "-fx-font-weight: bold;" +
-                "-fx-background-radius: 9px;" +
-                "-fx-cursor: hand;"
-        );
-
-        durdurButonu = new Button("Sunucuyu Durdur");
-        durdurButonu.setPrefSize(180, 42);
-        durdurButonu.setDisable(true);
-        durdurButonu.setStyle(
-                "-fx-background-color: #D8D1E5;" +
-                "-fx-text-fill: #554B63;" +
-                "-fx-background-radius: 9px;" +
-                "-fx-cursor: hand;"
-        );
-
-        baglantiSayisi = new Label("Bağlı istemci: 0 / 2");
-        baglantiSayisi.setFont(Font.font("Arial", 14));
-        baglantiSayisi.setTextFill(Color.web("#554B63"));
-
-        mesaj = new Label("Sunucu henüz başlatılmadı.");
-        mesaj.setFont(Font.font("Arial", 13));
-        mesaj.setTextFill(Color.web("#77717F"));
-        mesaj.setWrapText(true);
-
-        baslatButonu.setOnAction(event -> sunucuyuBaslat());
-        durdurButonu.setOnAction(event -> sunucuyuDurdur());
-
-        HBox butonlar = new HBox(12, baslatButonu, durdurButonu);
-        butonlar.setAlignment(Pos.CENTER);
-
-      VBox ekran = new VBox(
-        18,
-        baslik,
-        durumBasligi,
-        durum,
-        portBasligi,
-        portAlani,
-        butonlar,
-        baglantiSayisi,
-        mesaj,
-        gunlukBasligi,
-        islemGunlugu
-);
-
-        ekran.setAlignment(Pos.CENTER);
-        ekran.setPadding(new Insets(40));
-        ekran.setStyle("-fx-background-color: " + ACIK_MOR + ";");
-
-        return ekran;
-    }
-
-    private void sunucuyuBaslat() {
-
-        int port;
-
-        try {
-            port = Integer.parseInt(portAlani.getText().trim());
-
-            if (port < 1 || port > 65535) {
-                mesaj.setText("Port numarası 1-65535 arasında olmalıdır.");
-                return;
-            }
-
-        } catch (NumberFormatException e) {
-            mesaj.setText("Lütfen geçerli bir port numarası girin.");
-            return;
+        public SunucuYonetimEkrani(
+                        SunucuYonetimServisi sunucuServisi,
+                        Runnable cikis) {
+                this.sunucuServisi = sunucuServisi;
+                this.cikis = cikis;
         }
 
-        butonlariKilitle();
-        mesaj.setText("Sunucu başlatılıyor...");
+        public Parent olustur() {
 
-        Task<Void> gorev = new Task<>() {
-            @Override
-            protected Void call() throws Exception {
-                sunucuServisi.baslat(port);
-                return null;
-            }
-        };
+                BorderPane anaPanel = new BorderPane();
+                anaPanel.setStyle(ArayuzStilleri.anaPanel());
+                anaPanel.setTop(ustBolumOlustur());
 
-        gorev.setOnSucceeded(event -> {
-            durum.setText("● Çalışıyor");
-            durum.setTextFill(Color.web("#39845A"));
+                ScrollPane kaydirma = ArayuzStilleri.ekraniKaydirilabilirYap(
+                                anaIcerikOlustur());
 
-            mesaj.setText(port + " portunda sunucu baslatildi.");
+                anaPanel.setCenter(kaydirma);
 
-            portAlani.setDisable(true);
-            baslatButonu.setDisable(true);
-            durdurButonu.setDisable(false);
-            durumGuncellemesiniBaslat();
-        });
-
-        gorev.setOnFailed(event -> {
-            mesaj.setText(
-                    "Sunucu baslatilamadi: "
-                            + gorev.getException().getMessage()
-            );
-
-            butonlariSerbestBirak();
-        });
-
-        new Thread(gorev, "gui-sunucu-baslat").start();
-    }
-
-    private void sunucuyuDurdur() {
-
-        butonlariKilitle();
-        mesaj.setText("Sunucu durduruluyor...");
-
-        Task<Void> gorev = new Task<>() {
-            @Override
-            protected Void call() {
-                sunucuServisi.durdur();
-                return null;
-            }
-        };
-
-        if (durumGuncelleme != null) {
-            durumGuncelleme.stop();
+                return anaPanel;
         }
 
-        gorev.setOnSucceeded(event -> {
-            durum.setText("● Durduruldu");
-            durum.setTextFill(Color.web("#B64C64"));
+        private HBox ustBolumOlustur() {
 
-            baglantiSayisi.setText("Bağlı istemci: 0 / 2");
-            mesaj.setText("Sunucu durduruldu.");
+                Label baslik = new Label("Güvenli Haberleşme");
+                baslik.setStyle(ArayuzStilleri.baslik());
 
-            portAlani.setDisable(false);
-            baslatButonu.setDisable(false);
-            durdurButonu.setDisable(true);
-        });
+                Label aciklama = new Label(
+                                "Sunucu kontrol ve bağlantı yönetim paneli");
+                aciklama.setStyle(ArayuzStilleri.aciklama());
 
-        gorev.setOnFailed(event -> {
-            mesaj.setText("Sunucu durdurulurken hata oluştu.");
-            butonlariSerbestBirak();
-        });
+                VBox baslikAlani = new VBox(5, baslik, aciklama);
 
-        new Thread(gorev, "gui-sunucu-durdur").start();
-    }
+                cikisButonu = new Button("Çıkış Yap");
+                cikisButonu.setStyle(ArayuzStilleri.ikincilButon());
+                cikisButonu.setOnAction(event -> uygulamadanCik());
 
-    private void butonlariKilitle() {
-        baslatButonu.setDisable(true);
-        durdurButonu.setDisable(true);
-        portAlani.setDisable(true);
-    }
+                HBox ustBolum = new HBox(
+                                15,
+                                baslikAlani,
+                                cikisButonu);
 
-    private void butonlariSerbestBirak() {
-        boolean calisiyor = sunucuServisi.calisiyorMu();
+                ustBolum.setAlignment(Pos.CENTER_LEFT);
+                ustBolum.setPadding(new Insets(22, 28, 18, 28));
+                ustBolum.setStyle(ArayuzStilleri.ustBolum());
 
-        baslatButonu.setDisable(calisiyor);
-        durdurButonu.setDisable(!calisiyor);
-        portAlani.setDisable(calisiyor);
-    }
+                HBox.setHgrow(baslikAlani, Priority.ALWAYS);
 
-    private void durumGuncellemesiniBaslat() {
+                return ustBolum;
+        }
 
-    if (durumGuncelleme != null) {
-        durumGuncelleme.stop();
-    }
+        private VBox anaIcerikOlustur() {
 
-    durumGuncelleme = new Timeline(
-            new KeyFrame(Duration.seconds(1), event -> {
+                Label baslik = new Label("Sunucu Yönetimi");
+                baslik.setStyle(ArayuzStilleri.altBaslik());
 
-                boolean calisiyor = sunucuServisi.calisiyorMu();
+                Label durumBasligi = new Label("Sunucu Durumu");
+                durumBasligi.setStyle(ArayuzStilleri.aciklama());
 
-                if (calisiyor) {
-                    int sayi = sunucuServisi.bagliIstemciSayisi();
+                durum = new Label("● Durduruldu");
+                durum.setStyle(ArayuzStilleri.hataliDurum());
 
-                    baglantiSayisi.setText(
-                            "Bağlı istemci: " + sayi + " / 2"
-                    );
+                VBox durumAlani = new VBox(8, durumBasligi, durum);
+
+                Label portBasligi = new Label("Port Numarası");
+                portBasligi.setStyle(ArayuzStilleri.aciklama());
+
+                portAlani = new TextField("5000");
+                portAlani.setPromptText("Port numarası");
+                portAlani.setMaxWidth(220);
+                portAlani.setStyle(ArayuzStilleri.metinGirisi());
+                portAlani.setOnAction(event -> sunucuyuBaslat());
+
+                baslatButonu = new Button("Sunucuyu Başlat");
+                baslatButonu.setPrefSize(180, 42);
+                baslatButonu.setStyle(ArayuzStilleri.birincilButon());
+
+                durdurButonu = new Button("Sunucuyu Durdur");
+                durdurButonu.setPrefSize(180, 42);
+                durdurButonu.setDisable(true);
+                durdurButonu.setStyle(ArayuzStilleri.ikincilButon());
+
+                baslatButonu.setOnAction(event -> sunucuyuBaslat());
+                durdurButonu.setOnAction(event -> sunucuyuDurdur());
+
+                HBox butonlar = new HBox(12, baslatButonu, durdurButonu);
+                butonlar.setAlignment(Pos.CENTER_LEFT);
+
+                baglantiSayisi = new Label("Bağlı istemci: 0 / 2");
+                baglantiSayisi.setStyle(
+                                "-fx-font-size: 14px;"
+                                                + "-fx-font-weight: bold;"
+                                                + "-fx-text-fill: " + ArayuzStilleri.KOYU_METIN + ";");
+
+                mesaj = new Label("Sunucu henüz başlatılmadı.");
+                mesaj.setWrapText(true);
+                mesaj.setStyle(ArayuzStilleri.aciklama());
+
+                VBox kontrolKarti = new VBox(
+                                15,
+                                baslik,
+                                durumAlani,
+                                portBasligi,
+                                portAlani,
+                                butonlar,
+                                baglantiSayisi,
+                                mesaj);
+
+                kontrolKarti.setPadding(new Insets(22));
+                kontrolKarti.setStyle(ArayuzStilleri.kart());
+
+                Label gunlukBasligi = new Label("Sunucu İşlem Günlüğü");
+                gunlukBasligi.setStyle(ArayuzStilleri.altBaslik());
+
+                islemGunlugu = new TextArea();
+                islemGunlugu.setEditable(false);
+                islemGunlugu.setWrapText(true);
+                islemGunlugu.setPrefRowCount(20);
+                islemGunlugu.setPrefHeight(420);
+                islemGunlugu.setMinHeight(280);
+                islemGunlugu.setMaxHeight(420);
+                islemGunlugu.setStyle(
+                                ArayuzStilleri.metinAlani()
+                                                + "-fx-font-family: 'Consolas';"
+                                                + "-fx-font-size: 12px;");
+
+                VBox gunlukKarti = new VBox(12, gunlukBasligi, islemGunlugu);
+                gunlukKarti.setPadding(new Insets(22));
+                gunlukKarti.setStyle(ArayuzStilleri.kart());
+
+                VBox icerik = new VBox(14, kontrolKarti, gunlukKarti);
+                icerik.setPadding(new Insets(28));
+
+                sunucuServisi.olayDinleyicisiAta(log -> Platform.runLater(() -> {
+                        islemGunlugu.appendText(log + "\n");
+                        islemGunlugu.positionCaret(islemGunlugu.getLength());
+                }));
+
+                return icerik;
+        }
+
+        private void sunucuyuBaslat() {
+
+                int port;
+
+                try {
+                        port = Integer.parseInt(portAlani.getText().trim());
+
+                        if (port < 1 || port > 65535) {
+                                mesaj.setText("Port numarası 1-65535 arasında olmalıdır.");
+                                return;
+                        }
+
+                } catch (NumberFormatException e) {
+                        mesaj.setText("Lütfen geçerli bir port numarası girin.");
+                        return;
                 }
-            })
-    );
 
-    durumGuncelleme.setCycleCount(Timeline.INDEFINITE);
-    durumGuncelleme.play();
-}
+                butonlariKilitle();
+                mesaj.setText("Sunucu başlatılıyor...");
+
+                Task<Void> gorev = new Task<>() {
+                        @Override
+                        protected Void call() throws Exception {
+                                sunucuServisi.baslat(port);
+                                return null;
+                        }
+                };
+
+                gorev.setOnSucceeded(event -> {
+                        durum.setText("● Çalışıyor");
+                        durum.setStyle(ArayuzStilleri.basariliDurum());
+                        mesaj.setText(port + " portunda sunucu başlatıldı.");
+
+                        portAlani.setDisable(true);
+                        baslatButonu.setDisable(true);
+                        durdurButonu.setDisable(false);
+
+                        durumGuncellemesiniBaslat();
+                });
+
+                gorev.setOnFailed(event -> {
+                        mesaj.setText(
+                                        "Sunucu başlatılamadı: "
+                                                        + gorev.getException().getMessage());
+                        butonlariSerbestBirak();
+                });
+
+                Thread thread = new Thread(gorev, "gui-sunucu-baslat");
+                thread.setDaemon(true);
+                thread.start();
+        }
+
+        private void sunucuyuDurdur() {
+
+                butonlariKilitle();
+                mesaj.setText("Sunucu durduruluyor...");
+
+                if (durumGuncelleme != null) {
+                        durumGuncelleme.stop();
+                }
+
+                Task<Void> gorev = new Task<>() {
+                        @Override
+                        protected Void call() {
+                                sunucuServisi.durdur();
+                                return null;
+                        }
+                };
+
+                gorev.setOnSucceeded(event -> {
+                        durum.setText("● Durduruldu");
+                        durum.setStyle(ArayuzStilleri.hataliDurum());
+                        baglantiSayisi.setText("Bağlı istemci: 0 / 2");
+                        mesaj.setText("Sunucu durduruldu.");
+
+                        portAlani.setDisable(false);
+                        baslatButonu.setDisable(false);
+                        durdurButonu.setDisable(true);
+                });
+
+                gorev.setOnFailed(event -> {
+                        mesaj.setText("Sunucu durdurulurken hata oluştu.");
+                        butonlariSerbestBirak();
+                });
+
+                Thread thread = new Thread(gorev, "gui-sunucu-durdur");
+                thread.setDaemon(true);
+                thread.start();
+        }
+
+        private void uygulamadanCik() {
+
+                cikisButonu.setDisable(true);
+                baslatButonu.setDisable(true);
+                durdurButonu.setDisable(true);
+
+                if (durumGuncelleme != null) {
+                        durumGuncelleme.stop();
+                }
+
+                if (!sunucuServisi.calisiyorMu()) {
+                        cikis.run();
+                        return;
+                }
+
+                mesaj.setText("Sunucu kapatılıyor...");
+
+                Task<Void> gorev = new Task<>() {
+                        @Override
+                        protected Void call() {
+                                sunucuServisi.durdur();
+                                return null;
+                        }
+                };
+
+                gorev.setOnSucceeded(event -> cikis.run());
+
+                gorev.setOnFailed(event -> {
+                        mesaj.setText("Sunucu kapatılamadı. Çıkış işlemi iptal edildi.");
+                        cikisButonu.setDisable(false);
+                        butonlariSerbestBirak();
+                });
+
+                Thread thread = new Thread(gorev, "gui-sunucu-cikis");
+                thread.setDaemon(true);
+                thread.start();
+        }
+
+        private void butonlariKilitle() {
+                baslatButonu.setDisable(true);
+                durdurButonu.setDisable(true);
+                portAlani.setDisable(true);
+        }
+
+        private void butonlariSerbestBirak() {
+                boolean calisiyor = sunucuServisi.calisiyorMu();
+                baslatButonu.setDisable(calisiyor);
+                durdurButonu.setDisable(!calisiyor);
+                portAlani.setDisable(calisiyor);
+        }
+
+        private void durumGuncellemesiniBaslat() {
+
+                if (durumGuncelleme != null) {
+                        durumGuncelleme.stop();
+                }
+
+                durumGuncelleme = new Timeline(
+                                new KeyFrame(Duration.seconds(1), event -> {
+                                        if (sunucuServisi.calisiyorMu()) {
+                                                int sayi = sunucuServisi.bagliIstemciSayisi();
+                                                baglantiSayisi.setText("Bağlı istemci: " + sayi + " / 2");
+                                        }
+                                }));
+
+                durumGuncelleme.setCycleCount(Timeline.INDEFINITE);
+                durumGuncelleme.play();
+        }
 }
