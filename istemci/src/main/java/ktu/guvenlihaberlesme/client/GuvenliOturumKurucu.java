@@ -1,3 +1,4 @@
+
 package ktu.guvenlihaberlesme.client;
 
 import ktu.guvenlihaberlesme.crypto.kex.KeyExchange;
@@ -11,8 +12,8 @@ import java.io.ByteArrayOutputStream;
 import java.io.DataInputStream;
 import java.io.DataOutputStream;
 import java.io.IOException;
+import java.io.InputStream;
 import java.nio.charset.StandardCharsets;
-import java.nio.file.Path;
 import java.security.GeneralSecurityException;
 import java.util.function.Consumer;
 
@@ -21,13 +22,51 @@ import java.util.function.Consumer;
  */
 public final class GuvenliOturumKurucu {
 
-    private static final String IMZA_BAGLAMI = "KTU-GUVENLI-HABERLESME-KEX-V1";
+    private static final String IMZA_BAGLAMI =
+            "KTU-GUVENLI-HABERLESME-KEX-V1";
 
-    private static final Path ACIK_ANAHTAR_DOSYASI = Path.of("kimlik", "sunucu-mldsa.pub");
+    private static final String ACIK_ANAHTAR_KAYNAGI =
+            "/ktu/guvenlihaberlesme/client/sunucu-mldsa.pub";
+
+    private static final String BEKLENEN_PARMAK_IZI =
+            "2b:86:4d:f3:d9:f8:d4:8d:87:2d:92:e8:35:9a:da:30";
 
     private final TrustedServerKey sunucuAnahtari;
     private final KonsolCiktiYonetici konsolCiktiYonetici;
     private final Consumer<String> bildirim;
+
+    /**
+     * Açık anahtarı uygulama kaynaklarından yükler.
+     */
+    private static TrustedServerKey sunucuAnahtariniYukle()
+            throws IOException, GeneralSecurityException {
+
+        try (InputStream akis =
+                     GuvenliOturumKurucu.class.getResourceAsStream(
+                             ACIK_ANAHTAR_KAYNAGI)) {
+
+            if (akis == null) {
+                throw new IOException(
+                        "Sunucu açık anahtar kaynağı bulunamadı: "
+                                + ACIK_ANAHTAR_KAYNAGI);
+            }
+
+            TrustedServerKey anahtar =
+                    TrustedServerKey.fromBytes(akis.readAllBytes());
+
+            String parmakIzi = anahtar.fingerprint();
+
+            if (!BEKLENEN_PARMAK_IZI.equals(parmakIzi)) {
+                throw new GeneralSecurityException(
+                        "Sunucu açık anahtarı beklenen parmak iziyle "
+                                + "eşleşmiyor. Beklenen: "
+                                + BEKLENEN_PARMAK_IZI
+                                + " | Gelen: " + parmakIzi);
+            }
+
+            return anahtar;
+        }
+    }
 
     /**
      * Terminal istemcisi için.
@@ -38,7 +77,7 @@ public final class GuvenliOturumKurucu {
         this.konsolCiktiYonetici = new KonsolCiktiYonetici();
         this.bildirim = null;
 
-        sunucuAnahtari = TrustedServerKey.load(ACIK_ANAHTAR_DOSYASI);
+        sunucuAnahtari = sunucuAnahtariniYukle();
 
         konsolCiktiYonetici.sunucuAnahtariYuklendi(
                 sunucuAnahtari.fingerprint());
@@ -53,7 +92,7 @@ public final class GuvenliOturumKurucu {
         this.konsolCiktiYonetici = null;
         this.bildirim = bildirim;
 
-        sunucuAnahtari = TrustedServerKey.load(ACIK_ANAHTAR_DOSYASI);
+        sunucuAnahtari = sunucuAnahtariniYukle();
 
         bildir(
                 "Sunucu açık anahtarı yüklendi. Parmak izi: "
@@ -105,7 +144,8 @@ public final class GuvenliOturumKurucu {
             bildir("Sunucunun ML-DSA-65 imzası doğrulandı.");
         }
 
-        KeyExchange.ClientResult sonuc = keyExchange.respond(imzaliKex.kexVerisi());
+        KeyExchange.ClientResult sonuc =
+                keyExchange.respond(imzaliKex.kexVerisi());
 
         if (sonuc == null
                 || sonuc.replyMessage() == null
