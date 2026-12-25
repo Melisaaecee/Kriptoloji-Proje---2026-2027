@@ -14,6 +14,7 @@ import java.net.SocketTimeoutException;
 import java.nio.charset.StandardCharsets;
 import java.security.GeneralSecurityException;
 
+import ktu.guvenlihaberlesme.server.SunucuLoglayici;
 import ktu.guvenlihaberlesme.crypto.sig.ServerIdentity;
 import ktu.guvenlihaberlesme.protocol.Cerceve;
 import ktu.guvenlihaberlesme.protocol.MessageType;
@@ -41,11 +42,12 @@ public final class Oturum implements Runnable, Alici {
     private final Yonlendirici yonlendirici;
     private final ElSikisma elSikisma;
     private final DosyaAktarimi dosyaAktarimi;
+    private final SunucuLoglayici loglayici;
 
     private String kimlik;
     private String karsiKimlik;
 
-    private boolean bitti;
+    private volatile boolean bitti;
     private boolean zamanAsimiAcik = true;
 
     public Oturum(
@@ -53,7 +55,8 @@ public final class Oturum implements Runnable, Alici {
             Socket socket,
             Yonlendirici yonlendirici,
             OturumAyarlari ayarlar,
-            ServerIdentity sunucuKimligi) throws IOException {
+            ServerIdentity sunucuKimligi,
+            SunucuLoglayici loglayici) throws IOException { 
 
         this.id = id;
         this.socket = socket;
@@ -65,6 +68,7 @@ public final class Oturum implements Runnable, Alici {
                 new BufferedOutputStream(socket.getOutputStream()));
 
         this.yonlendirici = yonlendirici;
+        this.loglayici = loglayici;
 
         this.elSikisma = new ElSikisma(this::gonder, sunucuKimligi);
 
@@ -80,8 +84,20 @@ public final class Oturum implements Runnable, Alici {
         socket.setSoTimeout(ayarlar.elSikismaZamanAsimiMs());
     }
 
+    private void logYaz(String mesaj) {
+        loglayici.yaz(mesaj);
+    }
+
     public int id() {
         return id;
+    }
+
+    /**
+     * Sunucu yönetimi tarafından çağrıldığında oturum bağlantısını kapatır.
+     */
+    public void durdur() {
+        bitti = true;
+        kapat();
     }
 
     /** Yönlendirici kimlikleri atadıktan sonra, thread başlamadan önce çağrılır. */
@@ -91,8 +107,7 @@ public final class Oturum implements Runnable, Alici {
     }
 
     public void reddet(String sebep) {
-        System.out.println(
-                "[BAĞLANTI] #" + id + " reddedildi: " + sebep);
+        logYaz("[BAĞLANTI] #" + id + " reddedildi: " + sebep);
 
         hataGonder(sebep);
 
@@ -107,6 +122,7 @@ public final class Oturum implements Runnable, Alici {
         } catch (IOException ignored) {
         } finally {
             kapat();
+            logYaz("[BAĞLANTI] #" + id + " reddedilen bağlantı kapatıldı.");
         }
     }
 
@@ -160,12 +176,12 @@ public final class Oturum implements Runnable, Alici {
                     MessageType.PEER_STATUS,
                     veri.getBytes(StandardCharsets.UTF_8));
 
-            System.out.println(
+            logYaz(
                     "[DURUM] " + etiket()
                             + ": Karşı istemci durumu bildirildi (" + durum + ").");
 
         } catch (IOException e) {
-            System.out.println(
+            logYaz(
                     "[HATA] " + etiket()
                             + ": Durum bildirilemedi: " + e.getMessage());
             kapat();
@@ -179,9 +195,9 @@ public final class Oturum implements Runnable, Alici {
     @Override
     public void run() {
 
-        System.out.println();
+        logYaz("");
 
-        System.out.println(
+        logYaz(
                 "[BAĞLANTI] " + etiket()
                         + " bağlandı: " + socket.getRemoteSocketAddress());
 
@@ -195,30 +211,30 @@ public final class Oturum implements Runnable, Alici {
             // İstemci bağlantıyı kapattı.
 
         } catch (SocketTimeoutException e) {
-            System.out.println(
+            logYaz(
                     "[ZAMAN AŞIMI] " + etiket()
                             + ": El sıkışma zaman aşımına uğradı.");
             hataGonder("El sıkışma zaman aşımı");
 
         } catch (IOException e) {
-            System.out.println(
+            logYaz(
                     "[AĞ HATASI] " + etiket()
                             + ": " + e.getMessage());
 
         } catch (ProtokolHatasi | DosyaHatasi e) {
-            System.out.println(
+            logYaz(
                     "[PROTOKOL HATASI] " + etiket()
                             + ": " + e.getMessage());
             hataGonder(e.getMessage());
 
         } catch (GeneralSecurityException e) {
-            System.out.println(
+            logYaz(
                     "[GÜVENLİK HATASI] " + etiket()
                             + ": " + e);
             hataGonder("Güvenlik hatası");
 
         } catch (RuntimeException e) {
-            System.out.println(
+            logYaz(
                     "[BEKLENMEYEN HATA] " + etiket()
                             + ": " + e);
 
@@ -227,8 +243,10 @@ public final class Oturum implements Runnable, Alici {
             dosyaAktarimi.kapat();
             kapat();
 
-            System.out.println(
-                    "[BAĞLANTI] " + etiket() + " bağlantısı kapandı.");
+            logYaz("[BAĞLANTI] " + etiket() + " bağlantısı kapandı.");
+            logYaz("[SUNUCU] Bağlı istemci sayısı: "
+                    + yonlendirici.kayitliAlicilariGetir().length
+                    + " / " + Yonlendirici.KAPASITE);
         }
     }
 
@@ -268,12 +286,12 @@ public final class Oturum implements Runnable, Alici {
             }
 
             case FILE_CHUNK ->
-                    aktarimSonucu(
-                            dosyaAktarimi.parca(kanalGerekli(), m.veri()));
+                aktarimSonucu(
+                        dosyaAktarimi.parca(kanalGerekli(), m.veri()));
 
             case FILE_END ->
-                    aktarimSonucu(
-                            dosyaAktarimi.bitir(kanalGerekli(), m.veri()));
+                aktarimSonucu(
+                        dosyaAktarimi.bitir(kanalGerekli(), m.veri()));
 
             case ACK -> ack(m.veri());
 
@@ -309,7 +327,7 @@ public final class Oturum implements Runnable, Alici {
             return;
         }
 
-        System.out.println(
+        logYaz(
                 "[MESAJ] " + etiket()
                         + ": Alınan metin: "
                         + new String(duz, StandardCharsets.UTF_8));
@@ -364,13 +382,13 @@ public final class Oturum implements Runnable, Alici {
                 duzVeri);
 
         if (iletildi) {
-            System.out.println(
+            logYaz(
                     "[DOSYA ACK] " + etiket()
                             + ": ACK alındı. Aktarım: " + aktarimId
                             + ", Başarılı: " + basarili
                             + ", Mesaj: " + mesaj);
         } else {
-            System.out.println(
+            logYaz(
                     "[DOSYA ACK] " + etiket()
                             + ": Geçersiz veya yönlendirilemeyen ACK. Aktarım: "
                             + aktarimId);
@@ -379,7 +397,7 @@ public final class Oturum implements Runnable, Alici {
 
     private void aktarimSonucu(boolean sorunsuz) {
         if (!sorunsuz) {
-            System.out.println(
+            logYaz(
                     "[DOSYA] " + etiket()
                             + ": Karşı istemci aktarım sırasında ayrıldı.");
 
@@ -396,7 +414,7 @@ public final class Oturum implements Runnable, Alici {
 
     private void karsiYokBildir(String ne) {
 
-        System.out.println(
+        logYaz(
                 "[UYARI] " + etiket()
                         + ": " + ne
                         + " gönderilemedi; karşı istemci hazır değil.");
@@ -439,7 +457,7 @@ public final class Oturum implements Runnable, Alici {
                     mesaj.getBytes(StandardCharsets.UTF_8));
 
         } catch (IOException e) {
-            System.out.println(
+            logYaz(
                     "[HATA] " + etiket()
                             + ": Hata mesajı gönderilemedi: " + e.getMessage());
         }
