@@ -84,7 +84,7 @@ final class DosyaAktarimi {
 
         System.out.println(
                 "[DOSYA] " + etiket.get()
-                + ": Dosya aktarımı başladı (" + ad + ").");
+                        + ": Dosya aktarımı başladı (" + ad + ").");
 
         // Aktarım boyunca kullanılacak alıcıyı sabitle.
         Alici karsi = yonlendirici.karsisi(sahip);
@@ -169,7 +169,7 @@ final class DosyaAktarimi {
 
         System.out.println(
                 "[DOSYA] " + etiket.get()
-                + ": Dosya sunucuya kaydedildi.");
+                        + ": Dosya sunucuya kaydedildi.");
 
         System.out.println("       Dosya yolu : " + kayit.yol());
         System.out.println("       Dosya boyutu: " + kayit.boyut() + " bayt");
@@ -226,7 +226,11 @@ final class DosyaAktarimi {
             yonlendirici.aktarimIptalEt(aktarimId, sahip);
         }
 
+        dosyaAlici.close();
+
+        aktarimId = null;
         hedef = null;
+        reddedildi = true;
         return false;
     }
 

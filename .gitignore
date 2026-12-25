@@ -11,3 +11,9 @@ kimlik_*/
 .vscode/
 alinan/
 test_gelen/
+
+
+# Sunucu yönetim parolası
+ayarlar/sunucu-guvenlik.properties
+
+/arayuz/ayarlar/sunucu-guvenlik.properties
