@@ -205,7 +205,6 @@ public final class Yonlendirici {
         }
     }
 
-
     /**
      * Tamamlanmadan iptal edilen aktarımın kaydını siler.
      * Yalnızca aktarımın göndericisi veya alıcısı iptal edebilir.
@@ -258,6 +257,15 @@ public final class Yonlendirici {
 
     private static String kimlik(int yuva) {
         return "istemci-" + (yuva + 1);
+    }
+
+    /**
+     * Sunucu kapatılırken kayıtlı istemcilerin anlık listesini döndürür.
+     */
+    public synchronized Alici[] kayitliAlicilariGetir() {
+        return java.util.Arrays.stream(yuvalar)
+                .filter(java.util.Objects::nonNull)
+                .toArray(Alici[]::new);
     }
 
     /** Sadece synchronized metotlardan çağrılır. */
