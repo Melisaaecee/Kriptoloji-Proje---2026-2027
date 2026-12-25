@@ -1,6 +1,10 @@
+﻿Set-Location $PSScriptRoot
 
-# Java terminal çıktısını UTF-8 olarak ayarla.
-$env:JAVA_TOOL_OPTIONS="-Dstdout.encoding=UTF-8 -Dstderr.encoding=UTF-8"
+chcp 65001 | Out-Null
+[Console]::InputEncoding = New-Object System.Text.UTF8Encoding
+[Console]::OutputEncoding = New-Object System.Text.UTF8Encoding
+$OutputEncoding = New-Object System.Text.UTF8Encoding
 
-# JavaFX arayüzünü başlat.
+$env:JAVA_TOOL_OPTIONS = "-Dstdout.encoding=UTF-8 -Dstderr.encoding=UTF-8"
+
 .\mvnw.cmd -pl arayuz javafx:run
