@@ -6,22 +6,25 @@ Of Teknoloji Fakültesi, Yazılım Mühendisliği Bölümü
 
 ## Proje Hakkında
 
-Bu proje, bir sunucu ve iki istemciden oluşan güvenli haberleşme uygulamasıdır. İstemciler birbirleriyle doğrudan bağlantı kurmaz. Metin mesajları ve PDF dosyaları önce sunucuya gönderilir. Sunucu, aldığı veriyi işler ve hedef istemciye iletir.
+Bu proje, bir sunucu ve iki istemciden oluşan güvenli haberleşme uygulamasıdır. İstemciler birbirleriyle doğrudan bağlantı kurmaz. Metin mesajları ve PDF dosyaları sunucu üzerinden iletilir.
 
-Uygulama Java 17 ve Maven kullanılarak geliştirilmiştir. Projenin temel amacı, farklı anahtar değişim yöntemlerini kullanarak istemci-sunucu arasında güvenli iletişim kurmak, kütüphanesiz AES-128 uygulamasını gerçekleştirmek ve güvenli/güvensiz haberleşme arasındaki farkı incelemektir.
+Uygulama Java 17 ve Maven kullanılarak geliştirilmiştir. Kullanıcı arayüzü JavaFX ile hazırlanmıştır. Projenin temel amacı; farklı anahtar değişim yöntemlerini kullanarak güvenli iletişim kurmak, manuel AES-128 uygulamasını JDK AES ile karşılaştırmak ve güvenli/güvensiz haberleşme arasındaki farkı incelemektir.
 
 ## Özellikler
 
 - Bir sunucu ve iki istemci arasında haberleşme.
 - İstemciler arasında doğrudan bağlantı olmadan sunucu üzerinden mesaj yönlendirme.
-- Klavyeden metin mesajı gönderme.
-- Dosya seçerek PDF gönderme ve alma.
+- JavaFX masaüstü arayüzü.
+- Sunucu ve istemci rollerinin arayüz üzerinden seçilmesi.
+- Sunucu yönetimi ve istemci bağlantı ekranları.
+- Metin mesajı gönderme ve alma.
+- PDF dosyası gönderme ve alma.
 - Güvenli ve güvensiz haberleşme modları.
-- AES-128 ile mesaj ve dosya parçalarının şifrelenmesi.
+- AES-128 ile mesaj ve dosya verilerinin şifrelenmesi.
 - Dört farklı anahtar değişim yöntemi.
 - ML-DSA-65 ile sunucu kimliğinin doğrulanması.
-- Anahtar üretme süresi, anahtar değişim süresi ve anahtar değişimi sırasında aktarılan veri boyutunun ölçülmesi.
-- Manuel AES-128 uygulamasının JDK AES uygulamasıyla karşılaştırılması.
+- Kriptografik performans ölçümleri.
+- Manuel AES-128 ve JDK AES uygulamalarının karşılaştırılması.
 - Wireshark ile ağ trafiğinin incelenmesi.
 
 ## Haberleşme Modları
@@ -36,34 +39,34 @@ Güvenli modda her istemci ile sunucu arasında ayrı bir AES-128 oturum anahtar
 
 Haberleşme akışı şu şekildedir:
 
-1. İstemci ile sunucu arasında seçilen yöntem kullanılarak AES-128 anahtarı oluşturulur.
-2. İstemciden gönderilen mesaj veya dosya parçaları AES-128 ile şifrelenir.
-3. Sunucu gelen veriyi ilgili istemcinin anahtarıyla çözer.
-4. Sunucu, veriyi hedef istemcinin AES-128 anahtarıyla yeniden şifreler.
+1. İstemci ile sunucu arasında seçilen anahtar değişim yöntemi kullanılarak oturum anahtarı oluşturulur.
+2. İstemciden gönderilen mesaj veya dosya verileri şifrelenir.
+3. Sunucu gelen veriyi ilgili istemcinin oturum anahtarıyla çözer.
+4. Sunucu veriyi hedef istemcinin oturum anahtarıyla yeniden şifreler.
 5. Şifrelenmiş veri hedef istemciye iletilir.
 
-Böylece istemciler arasında doğrudan bağlantı kurulmadan güvenli haberleşme sağlanır.
+Böylece istemciler arasında doğrudan bağlantı kurulmadan sunucu üzerinden güvenli haberleşme gerçekleştirilir.
 
 ## Kullanılan Kriptografik Yöntemler
 
 ### Anahtar Değişim Yöntemleri
 
-AES-128 oturum anahtarının oluşturulması ve paylaşılması için aşağıdaki yöntemler kullanılır:
+AES-128 oturum anahtarının oluşturulması için aşağıdaki yöntemler desteklenir:
 
 | Yöntem | Açıklama |
 |---|---|
 | RSA-2048 | RSA algoritmasıyla anahtar aktarımı |
 | DH-2048 | 2048 bit Diffie-Hellman anahtar değişimi |
-| ECDH | Eliptik eğri tabanlı anahtar değişimi |
-| ML-KEM-768 | Kuantum sonrası güvenlik sağlayan anahtar kapsülleme mekanizması (FIPS 203) |
+| ECDH-P256 | Eliptik eğri tabanlı anahtar değişimi |
+| ML-KEM-768 | Kuantum sonrası anahtar kapsülleme mekanizması (FIPS 203) |
 
 Bu yöntemler mesaj veya dosya içeriğini doğrudan şifrelemek için kullanılmaz. Amaçları, AES-128 oturum anahtarının taraflar arasında güvenli biçimde oluşturulmasını sağlamaktır.
 
 ### Sunucu Kimlik Doğrulaması
 
-Sunucunun anahtar değişimi sürecindeki kimliğini doğrulamak için ML-DSA-65 (Dilithium, FIPS 204) dijital imza algoritması kullanılır.
+Sunucunun anahtar değişimi sürecindeki kimliğini doğrulamak için ML-DSA-65 (FIPS 204) dijital imza algoritması kullanılır.
 
-Sunucu, anahtar değişimi mesajını imzalar. İstemci ise sunucunun açık anahtarını kullanarak imzayı doğrular. Bu mekanizma, sahte sunucu ve ortadaki adam saldırısı riskini azaltmayı amaçlar.
+Sunucu, anahtar değişimi mesajını imzalar. İstemci ise sunucunun açık anahtarını kullanarak imzayı doğrular.
 
 ### AES-128
 
@@ -77,86 +80,72 @@ Manuel uygulamada AES algoritmasının temel bileşenleri kullanılır:
 - AddRoundKey işlemi
 - Anahtar genişletme (Key Expansion)
 
-Manuel AES-128 uygulamasının çıktıları, JDK tarafından sağlanan AES uygulamasının çıktılarıyla karşılaştırılır.
+Manuel AES-128 uygulaması, JDK tarafından sağlanan AES uygulamasıyla karşılaştırılır.
 
 ## Performans Ölçümleri
 
 Dört anahtar değişim yöntemi için aşağıdaki değerler ölçülür:
 
-- **Anahtar üretme süresi:** Anahtar çiftinin veya gerekli kriptografik anahtar malzemesinin oluşturulma süresi.
-- **Anahtar değişim süresi:** Taraflar arasında anahtar değişimi işleminin tamamlanma süresi.
-- **Anahtar değişim boyutu:** Anahtar değişimi sırasında ağ üzerinden aktarılan veri miktarı.
+- **Anahtar üretme süresi:** Gerekli kriptografik anahtar malzemesinin oluşturulma süresi.
+- **Anahtar değişim süresi:** Anahtar değişimi işleminin tamamlanma süresi.
+- **Anahtar değişim boyutu:** Anahtar değişimi sırasında aktarılan veri miktarı.
 
-Her yöntem için 10 ölçüm alınır ve sonuçların ortalaması karşılaştırma tablosunda gösterilir.
+Her yöntem için 10 ölçüm alınarak sonuçlar karşılaştırılır.
 
 ## Wireshark ile Ağ Trafiği Analizi
 
 Güvenli ve güvensiz haberleşme sırasında oluşan ağ trafiği Wireshark kullanılarak incelenir.
 
-- Güvensiz modda mesaj içeriklerinin açık biçimde görülebildiği gözlemlenir.
-- Güvenli modda uygulama verilerinin şifreli olarak aktarıldığı incelenir.
-- Sunucu ve istemci tarafında ağ kayıtları alınır.
-- Her iki mod için `.pcapng` formatında kayıtlar tutulur.
+- Güvensiz modda mesaj içeriklerinin açık biçimde görülebilmesi gözlemlenir.
+- Güvenli modda uygulama verilerinin şifreli aktarımı incelenir.
+- Her iki mod için ağ kayıtları alınır.
 
 ## Proje Yapısı
 
-Proje, Maven çok modüllü yapısı kullanılarak üç ana modüle ayrılmıştır:
+Proje, Maven çok modüllü yapısı kullanılarak dört modüle ayrılmıştır:
 
 ```text
 proje/
 ├── pom.xml
 ├── mvnw
 ├── mvnw.cmd
+├── baslat.ps1
 ├── README.md
+│
+├── arayuz/
+│   ├── pom.xml
+│   └── src/main/java/ktu/guvenlihaberlesme/ui/
 │
 ├── istemci/
 │   ├── pom.xml
-│   └── src/
-│       └── main/java/ktu/guvenlihaberlesme/client/
+│   └── src/main/java/ktu/guvenlihaberlesme/client/
 │
 ├── sunucu/
 │   ├── pom.xml
-│   └── src/
-│       └── main/java/ktu/guvenlihaberlesme/server/
+│   └── src/main/java/ktu/guvenlihaberlesme/server/
 │
-├── kutuphane/
-│   ├── pom.xml
-│   └── src/
-│       ├── main/java/ktu/guvenlihaberlesme/
-│       │   ├── protocol/
-│       │   └── crypto/
-│       │       ├── aes/
-│       │       ├── kex/
-│       │       └── sig/
-│       └── test/java/
-│
-├── kimlik/
-│   └── sunucu-mldsa.pub
-│
-├── olcum/
-│   └── kex.csv
-│
-└── rapor/
-    └── kutuphane-bolumleri.md
+└── kutuphane/
+    ├── pom.xml
+    └── src/
+        ├── main/java/
+        └── test/java/
 ```
 
 ### Modüllerin Görevleri
 
-| Modül / Klasör | Görevi |
+| Modül | Görevi |
 |---|---|
-| `istemci` | Sunucuya bağlanma, metin ve PDF gönderme, güvenli/güvensiz mod yönetimi |
-| `sunucu` | İstemci bağlantılarını yönetme, mesajları yönlendirme, verileri çözme ve yeniden şifreleme |
+| `arayuz` | JavaFX masaüstü arayüzü ve ekran geçişleri |
+| `istemci` | Sunucuya bağlanma, mesaj ve PDF gönderme/alma |
+| `sunucu` | İstemci bağlantılarını yönetme ve verileri yönlendirme |
 | `kutuphane` | Protokol, AES, anahtar değişimi ve dijital imza işlemleri |
-| `kimlik` | Sunucu kimlik doğrulamasında kullanılan açık anahtar |
-| `olcum` | Kriptografik performans ölçüm kayıtları |
-| `rapor` | Proje teknik raporları |
-
-**Not:** Sunucunun özel ML-DSA anahtarı gizli tutulmalıdır. Özel anahtar Git deposuna eklenmemelidir.
 
 ## Kullanılan Teknolojiler
 
 - Java 17
+- JavaFX 21.0.6
 - Apache Maven
+- TCP Socket
 - JDK Cryptography API
 - Bouncy Castle (`bcprov-jdk18on`)
 - Wireshark
@@ -168,28 +157,52 @@ Projeyi bilgisayarınıza klonladıktan sonra proje ana dizinine geçin.
 
 Tüm modülleri temizleyip derlemek ve testleri çalıştırmak için:
 
-Linux / macOS:
-
-```bash
-./mvnw clean package
-```
-
-Windows PowerShell:
+**Windows PowerShell:**
 
 ```powershell
 .\mvnw.cmd clean package
 ```
 
-Bu komut, kütüphane, sunucu ve istemci modüllerini birlikte derler ve mevcut testleri çalıştırır.
+**Linux / macOS:**
 
-## Çalıştırma
+```bash
+./mvnw clean package
+```
 
-Uygulama, bir sunucu ve iki istemci olacak şekilde çalıştırılmak üzere tasarlanmıştır:
+## Uygulamayı Çalıştırma
 
-- Sunucu: İstemci bağlantılarını kabul eder ve haberleşmeyi yönetir.
-- İstemci 1: Sunucuya bağlanır.
-- İstemci 2: Sunucuya bağlanır.
+Proje ana dizininde JavaFX arayüzünü başlatmak için:
 
-Sunucu başlatıldıktan sonra istemciler sunucunun IP adresi ve portu üzerinden bağlantı kurar. İstemci başlatılırken haberleşme modu ve anahtar değişim yöntemi seçilir.
+```powershell
+.\baslat.ps1
+```
 
-Güvenli modda anahtar kurulumu ve sunucu kimlik doğrulaması tamamlandıktan sonra metin ve PDF aktarımı gerçekleştirilebilir.
+PowerShell betik çalıştırma ilkesi nedeniyle betik başlatılamazsa mevcut terminal oturumu için izin verin:
+
+```powershell
+Set-ExecutionPolicy -Scope Process Bypass
+```
+
+Ardından:
+
+```powershell
+.\baslat.ps1
+```
+
+Arayüzü betik kullanmadan başlatmak için:
+
+```powershell
+.\mvnw.cmd -pl arayuz javafx:run
+```
+
+### Uygulama Akışı
+
+1. Uygulama açıldığında sunucu veya istemci rolü seçilir.
+2. Sunucu rolünde parola ekranı üzerinden sunucu yönetim ekranına geçilir.
+3. İstemci rolünde bağlantı bilgileri girilerek sunucuya bağlanılır.
+4. İki istemci de bağlandıktan sonra metin mesajı ve PDF aktarımı gerçekleştirilebilir.
+5. İstemciler güvenli veya güvensiz haberleşme modunu kullanabilir.
+
+## Güvenlik Notu
+
+Sunucu kimlik doğrulamasında kullanılan ML-DSA-65 özel anahtarı gizli tutulmalıdır. Özel anahtar dosyaları Git deposuna eklenmemelidir. İstemcilerin sunucuyu doğrulaması için kullanılan açık anahtar paylaşılabilir.

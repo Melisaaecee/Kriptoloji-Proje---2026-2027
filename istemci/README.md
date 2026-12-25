@@ -2,14 +2,16 @@
 
 ## 1. Genel Bakış
 
-Bu modül, Güvenli Haberleşme Sistemi'nin kullanıcıyla etkileşim kuran istemci tarafını içerir.
+Bu modül, Güvenli Haberleşme Sistemi'nin istemci tarafındaki haberleşme işlemlerini gerçekleştirir.
 
-İstemci uygulaması, sunucuya TCP bağlantısı kurarak başka bir istemciyle metin mesajı ve PDF dosyası alışverişi yapılmasını sağlar. İstemciler doğrudan birbirleriyle haberleşmez; tüm iletişim sunucu üzerinden gerçekleştirilir.
+İstemci, sunucuya TCP bağlantısı kurarak diğer istemciyle metin mesajı ve PDF dosyası alışverişi yapar. İstemciler birbirleriyle doğrudan bağlantı kurmaz; tüm iletişim sunucu üzerinden gerçekleştirilir.
+
+Kullanıcı etkileşimi, ayrı bir Maven modülü olan `arayuz` içerisindeki JavaFX masaüstü arayüzü üzerinden sağlanır. İstemci modülü ise bağlantı, mesajlaşma, dosya aktarımı ve güvenli oturum işlemlerini yürütür.
 
 Uygulama iki haberleşme modunu destekler:
 
-- **GÜVENLİ:** Veriler AES-128 ile şifrelenerek iletilir.
-- **GÜVENSİZ:** Veriler şifrelenmeden iletilir.
+- **GÜVENLİ:** Mesaj ve dosya verileri AES-128 ile şifrelenerek iletilir.
+- **GÜVENSİZ:** Mesaj ve dosya verileri şifrelenmeden iletilir.
 
 ## 2. Kullanılan Teknolojiler
 
@@ -54,16 +56,16 @@ istemci/
 
 | Sınıf | Görevi |
 |---|---|
-| `Istemci` | İstemci uygulamasının başlangıç noktasıdır. Bağlantı, mesaj ve dosya işlemlerini koordine eder. |
+| `Istemci` | Konsol tabanlı istemci uygulamasının başlangıç noktasıdır. |
 | `ClientConfig` | İstemci bağlantı ve çalışma ayarlarını yönetir. |
 | `ClientConnection` | Sunucu ile TCP bağlantısını ve mesaj alışverişini yönetir. |
-| `MesajYonetici` | Mesajların AES ile şifrelenmesi ve çözülmesi işlemlerini gerçekleştirir. |
-| `DosyaYonetici` | PDF gönderme, alma, dosya parçalarını işleme ve bütünlük kontrolünü yönetir. |
+| `MesajYonetici` | Mesajların şifrelenmesi, çözülmesi ve güvenli haberleşme işlemlerini yönetir. |
+| `DosyaYonetici` | PDF gönderme, alma, dosya parçalarını işleme ve bütünlük kontrolünü gerçekleştirir. |
 | `AktarimProtokolu` | PDF aktarımına ait metadata ve onay mesajlarının serileştirilmesini ve ayrıştırılmasını sağlar. |
 | `GuvenliOturumKurucu` | Güvenli oturumun anahtar değişimi ve sunucu kimlik doğrulama aşamalarını yürütür. |
-| `KonsolYonetici` | Kullanıcı menüsünü ve uygulama akışını yönetir. |
-| `KonsolGirdiYonetici` | Kullanıcı girdilerini ve bekleyen konsol olaylarını yönetir. |
-| `KonsolCiktiYonetici` | Kullanıcıya gösterilecek mesajları ve işlem sonuçlarını düzenler. |
+| `KonsolYonetici` | Konsol tabanlı istemci kullanım akışını yönetir. |
+| `KonsolGirdiYonetici` | Konsol girdilerini yönetir. |
+| `KonsolCiktiYonetici` | Konsol üzerinde gösterilen mesajları ve işlem sonuçlarını düzenler. |
 
 ## 4. Haberleşme Modları
 
@@ -71,11 +73,12 @@ istemci/
 
 Güvenli haberleşme seçildiğinde:
 
-1. Sunucu ile güvenli oturum kurulumu başlatılır.
+1. İstemci ile sunucu arasında güvenli oturum kurulumu başlatılır.
 2. İstemci sunucunun ML-DSA-65 kimliğini doğrular.
-3. AES-128 anahtarı seçilen anahtar değişim yöntemiyle oluşturulur.
+3. AES-128 oturum anahtarı seçilen anahtar değişim yöntemiyle oluşturulur.
 4. Mesaj ve dosya verileri AES-128 kullanılarak şifrelenir.
 5. Şifreli veriler sunucuya gönderilir.
+6. Alınan şifreli veriler istemci tarafında çözülür.
 
 Desteklenen anahtar değişim yöntemleri:
 
@@ -92,12 +95,12 @@ Bu modda mesaj ve dosya verileri AES ile şifrelenmeden gönderilir. Güvenli ot
 
 ## 5. Metin Mesajı Gönderimi
 
-İstemci, kullanıcıdan alınan metin mesajını seçilen haberleşme moduna göre işler.
+İstemci, kullanıcı tarafından girilen metin mesajını seçilen haberleşme moduna göre işler.
 
 - GÜVENLİ modda mesaj AES-128 ile şifrelenir.
-- GÜVENSİZ modda mesaj doğrudan gönderilir.
-- Sunucu mesajı hedef istemciye iletir.
-- Alıcı istemci, güvenli modda gelen mesajı AES-128 ile çözer.
+- GÜVENSİZ modda mesaj şifrelenmeden gönderilir.
+- Sunucu mesajı hedef istemciye yönlendirir.
+- Alıcı istemci, güvenli modda gelen mesajı kendi oturum anahtarıyla çözer.
 
 ## 6. PDF Dosya Gönderimi
 
@@ -117,46 +120,72 @@ Dosya aktarımında:
 - SHA-256 özeti hesaplanır.
 - Alıcı tarafta dosya boyutu ve SHA-256 özeti karşılaştırılır.
 - Alınan PDF dosyaları `alinan/` klasörüne kaydedilir.
+- Her dosya aktarımı için UUID tabanlı benzersiz bir aktarım kimliği kullanılır.
 
-Her dosya aktarımı için UUID tabanlı benzersiz bir aktarım kimliği kullanılır. Böylece farklı dosya aktarımlarına ait onay mesajlarının birbirinden ayrılması sağlanır.
+Bu yapı, farklı dosya aktarımlarının birbirinden ayrılmasını ve dosya bütünlüğünün kontrol edilmesini sağlar.
 
-**Not:** ACK mesajlarının sunucu üzerinden doğru göndericiye yönlendirilmesi, sunucu tarafındaki aktarım rotası desteğinin de tamamlanmasını gerektirir.
+## 7. JavaFX Arayüzü ile İlişki
 
-## 7. Kurulum
+Kullanıcı arayüzü `arayuz` modülünde geliştirilmiştir. Bu modül, istemci modülündeki haberleşme işlevlerini kullanarak kullanıcı etkileşimini sağlar.
 
-Proje ana dizininden aşağıdaki komutla istemci modülünün bağımlılıklarıyla birlikte derlemesini gerçekleştirin:
+İstemci tarafındaki arayüz akışı:
+
+1. Kullanıcı rol seçim ekranından istemci rolünü seçer.
+2. Bağlantı ekranında sunucu bağlantı bilgilerini ve haberleşme ayarlarını belirler.
+3. Bağlantı kurulduğunda istemci ana ekranına geçilir.
+4. Kullanıcı metin mesajı gönderebilir ve PDF dosyası seçerek aktarabilir.
+5. Gelen mesajlar, dosyalar ve aktarım sonuçları arayüzde görüntülenir.
+6. Karşı istemcinin bağlantı durumu takip edilir.
+
+Arayüz ile istemci haberleşmesi `ArayuzIstemciServisi` üzerinden yürütülür. Böylece JavaFX ekranları ağ iletişiminin ayrıntılarından ayrılmış olur.
+
+## 8. Kurulum ve Derleme
+
+Proje ana dizininden istemci modülünü bağımlılıklarıyla birlikte derlemek için:
 
 ```powershell
 .\mvnw.cmd -pl istemci -am clean package
 ```
 
-## 8. Uygulamayı Çalıştırma
-
-İlk olarak sunucunun çalışır durumda olması gerekir.
-
-Ardından proje ana dizininde istemciyi çalıştırın:
+Tüm proje modüllerini derlemek ve testleri çalıştırmak için:
 
 ```powershell
-.\mvnw.cmd -f istemci\pom.xml exec:java "-Dexec.mainClass=ktu.guvenlihaberlesme.client.Istemci"
+.\mvnw.cmd clean package
 ```
 
-İkinci istemci için ayrı bir terminal açarak aynı komutu tekrar çalıştırın.
+## 9. Uygulamayı Çalıştırma
 
-İki istemci de sunucuya bağlandıktan sonra metin mesajı veya PDF gönderimi gerçekleştirilebilir.
+İstemci uygulaması JavaFX arayüzü üzerinden başlatılır. Öncelikle sunucunun çalışır durumda olması gerekir.
 
-## 9. Testler
+Proje ana dizininde:
 
-İstemci modülünde aşağıdaki senaryoların test edilmesi hedeflenmektedir:
+```powershell
+.\baslat.ps1
+```
+
+Alternatif olarak:
+
+```powershell
+.\mvnw.cmd -pl arayuz javafx:run
+```
+
+Uygulama açıldığında istemci rolü seçilir. İkinci istemci de ayrı bir bilgisayarda veya ayrı bir uygulama örneğinde başlatılarak sunucuya bağlanabilir.
+
+## 10. Testler
+
+İstemci modülünde test edilmesi gereken temel senaryolar:
 
 - Güvenli ve güvensiz modda metin mesajı gönderimi
 - Güvenli ve güvensiz modda PDF aktarımı
 - Farklı anahtar değişim yöntemleriyle güvenli oturum kurulması
+- Sunucu ML-DSA-65 kimlik doğrulamasının başarılı ve başarısız durumları
 - PDF dosya boyutu ve SHA-256 bütünlük kontrolü
 - Birden fazla PDF aktarımının birbirinden ayrılması
 - Alıcı onaylarının doğru aktarım kimliğiyle eşleştirilmesi
 - Hatalı veya eksik dosya aktarımının yönetilmesi
+- Bağlantı kesilmesi durumunun yönetilmesi
 
-## 10. Modül Bilgileri
+## 11. Modül Bilgileri
 
 - **Modül adı:** `istemci`
 - **Group ID:** `ktu.guvenlihaberlesme`
