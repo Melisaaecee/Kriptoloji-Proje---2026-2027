@@ -13,8 +13,8 @@ import java.net.Socket;
 import java.net.SocketTimeoutException;
 import java.nio.charset.StandardCharsets;
 import java.security.GeneralSecurityException;
-import java.util.function.Consumer;
 
+import ktu.guvenlihaberlesme.server.SunucuLoglayici;
 import ktu.guvenlihaberlesme.crypto.sig.ServerIdentity;
 import ktu.guvenlihaberlesme.protocol.Cerceve;
 import ktu.guvenlihaberlesme.protocol.MessageType;
@@ -42,7 +42,7 @@ public final class Oturum implements Runnable, Alici {
     private final Yonlendirici yonlendirici;
     private final ElSikisma elSikisma;
     private final DosyaAktarimi dosyaAktarimi;
-    private final Consumer<String> logDinleyicisi;
+    private final SunucuLoglayici loglayici;
 
     private String kimlik;
     private String karsiKimlik;
@@ -56,7 +56,7 @@ public final class Oturum implements Runnable, Alici {
             Yonlendirici yonlendirici,
             OturumAyarlari ayarlar,
             ServerIdentity sunucuKimligi,
-            Consumer<String> logDinleyicisi) throws IOException {
+            SunucuLoglayici loglayici) throws IOException {
 
         this.id = id;
         this.socket = socket;
@@ -68,10 +68,7 @@ public final class Oturum implements Runnable, Alici {
                 new BufferedOutputStream(socket.getOutputStream()));
 
         this.yonlendirici = yonlendirici;
-        this.logDinleyicisi = logDinleyicisi != null
-                ? logDinleyicisi
-                : mesaj -> {
-                };
+        this.loglayici = loglayici;
 
         this.elSikisma = new ElSikisma(this::gonder, sunucuKimligi);
 
@@ -88,8 +85,7 @@ public final class Oturum implements Runnable, Alici {
     }
 
     private void logYaz(String mesaj) {
-        System.out.println(mesaj);
-        logDinleyicisi.accept(mesaj);
+        loglayici.yaz(mesaj);
     }
 
     public int id() {

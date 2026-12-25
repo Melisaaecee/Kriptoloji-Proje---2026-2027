@@ -8,6 +8,7 @@ import java.util.Map;
 import java.util.UUID;
 
 import ktu.guvenlihaberlesme.protocol.MessageType;
+import ktu.guvenlihaberlesme.server.SunucuLoglayici;
 
 /**
  * İki yuvalı yönlendirici: en fazla iki istemci kabul eder ve ikisini birbirine
@@ -37,6 +38,13 @@ public final class Yonlendirici {
 
     /** ACK bekleyen PDF aktarımları. */
     private final Map<UUID, AktarimRotasi> aktarimlar = new HashMap<>();
+
+    /** Sunucunun ortak loglayıcısı. */
+    private final SunucuLoglayici loglayici;
+
+    public Yonlendirici(SunucuLoglayici loglayici) {
+        this.loglayici = loglayici;
+    }
 
     /** İlk boş yuvaya yerleştirir. Dolu ise null. */
     public synchronized Atama kaydet(Alici alici) {
@@ -95,7 +103,7 @@ public final class Yonlendirici {
         int temizlenen = oncekiAktarimSayisi - aktarimlar.size();
 
         if (temizlenen > 0) {
-            System.out.println(
+            loglayici.yaz(
                     "[AKTARIM] " + temizlenen
                             + " aktarım kaydı bağlantı kapanışı nedeniyle temizlendi.");
         }
@@ -146,7 +154,7 @@ public final class Yonlendirici {
                 aktarimId,
                 new AktarimRotasi(aktarimId, gonderen, alici));
 
-        System.out.println(
+        loglayici.yaz(
                 "[AKTARIM] " + aktarimId
                         + " kaydedildi. ACK bekleniyor.");
 
@@ -167,14 +175,14 @@ public final class Yonlendirici {
         AktarimRotasi rota = aktarimlar.get(aktarimId);
 
         if (rota == null) {
-            System.out.println(
+            loglayici.yaz(
                     "[ACK] Bilinmeyen aktarım ID'si: " + aktarimId);
             return false;
         }
 
         // ACK yalnızca ilgili aktarımın kayıtlı alıcısından gelebilir.
         if (rota.alici() != onaylayan) {
-            System.out.println(
+            loglayici.yaz(
                     "[ACK] Yetkisiz onay girişimi: " + aktarimId);
             return false;
         }
@@ -192,13 +200,13 @@ public final class Yonlendirici {
             // ACK başarıyla gönderildiyse aktarım rotasını kaldır.
             aktarimlar.remove(aktarimId);
 
-            System.out.println("[ACK] " + aktarimId
+            loglayici.yaz("[ACK] " + aktarimId
                     + " göndericiye başarıyla iletildi.");
 
             return true;
 
         } catch (GeneralSecurityException | IOException e) {
-            System.out.println("[ACK HATASI] " + aktarimId
+            loglayici.yaz("[ACK HATASI] " + aktarimId
                     + ": " + e.getMessage());
 
             return false;
@@ -222,7 +230,7 @@ public final class Yonlendirici {
         if (rota.gonderen() == isteyen || rota.alici() == isteyen) {
             aktarimlar.remove(aktarimId);
 
-            System.out.println(
+            loglayici.yaz(
                     "[AKTARIM] " + aktarimId + " iptal edildi.");
         }
     }
@@ -238,7 +246,7 @@ public final class Yonlendirici {
             return true;
 
         } catch (GeneralSecurityException | IOException e) {
-            System.out.println(
+            loglayici.yaz(
                     "[AĞ HATASI] Alıcıya veri iletilemedi: "
                             + e.getMessage());
 

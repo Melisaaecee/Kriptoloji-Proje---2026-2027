@@ -10,10 +10,12 @@ import java.net.NetworkInterface;
 import java.net.ServerSocket;
 import java.net.Socket;
 import java.net.SocketException;
+import java.nio.file.Files;
 import java.nio.file.Path;
 import java.security.GeneralSecurityException;
 import java.util.Collections;
 import java.util.function.Consumer;
+
 import ktu.guvenlihaberlesme.server.routing.Alici;
 import ktu.guvenlihaberlesme.crypto.sig.ServerIdentity;
 import ktu.guvenlihaberlesme.server.routing.Yonlendirici;
@@ -22,42 +24,60 @@ import ktu.guvenlihaberlesme.server.session.OturumAyarlari;
 
 public class Sunucu {
 
-    private static final OturumAyarlari AYARLAR = new OturumAyarlari(
-            Path.of("alinan"),
-            50L * 1024 * 1024,
-            30_000);
+    private OturumAyarlari ayarlar;
 
     // Sunucunun yaşam döngüsü
     private volatile ServerSocket sunucuSoketi;
     private volatile boolean calisiyor;
     private Thread kabulThread;
 
+    // Sunucunun ortak loglayıcısı
+    private final SunucuLoglayici loglayici = new SunucuLoglayici();
+
     // Sunucuya ait ortak bağlantı yöneticisi
-    private final Yonlendirici yonlendirici = new Yonlendirici();
+    private final Yonlendirici yonlendirici = new Yonlendirici(loglayici);
 
     // Oturum numarası
     private int sayac = 1;
 
     // Sunucunun kalıcı ML-DSA kimliği
     private ServerIdentity sunucuKimligi;
-    // Sunucu olaylarını dinleyen arayüz bileşeni.
-    private volatile Consumer<String> olayDinleyicisi = mesaj -> {
-    };
+
+    /**
+     * Projenin ana dizinini bulur.
+     * JavaFX veya terminalden başlatılması fark etmez.
+     */
+    private Path projeAnaDizininiBul() throws IOException {
+
+        Path dizin = Path.of("").toAbsolutePath().normalize();
+
+        while (dizin != null) {
+
+            if (Files.isDirectory(dizin.resolve("kimlik"))
+                    && Files.isDirectory(dizin.resolve("sunucu"))
+                    && Files.isDirectory(dizin.resolve("arayuz"))) {
+
+                return dizin;
+            }
+
+            dizin = dizin.getParent();
+        }
+
+        throw new IOException("Proje ana dizini bulunamadı.");
+    }
 
     /**
      * Sunucu olaylarını dinleyecek bileşeni belirler.
      */
     public void olayDinleyicisiAta(Consumer<String> dinleyici) {
-        olayDinleyicisi = dinleyici != null ? dinleyici : mesaj -> {
-        };
+        loglayici.dinleyiciAta(dinleyici);
     }
 
     /**
-     * Olayı hem terminale hem arayüz dinleyicisine iletir.
+     * Log mesajını merkezi loglayıcıya iletir.
      */
     private void logYaz(String mesaj) {
-        System.out.println(mesaj);
-        olayDinleyicisi.accept(mesaj);
+        loglayici.yaz(mesaj);
     }
 
     /**
@@ -70,9 +90,19 @@ public class Sunucu {
             throw new IllegalStateException("Sunucu zaten çalışıyor.");
         }
 
+        // Her zaman proje kökündeki kimlik klasörünü kullan.
+        Path projeAnaDizini = projeAnaDizininiBul();
+
+        Path kimlikDizini = projeAnaDizini.resolve("kimlik");
+
+        ayarlar = new OturumAyarlari(
+                projeAnaDizini.resolve("alinan"),
+                50L * 1024 * 1024,
+                30_000);
+
         sunucuKimligi = ServerIdentity.loadOrCreate(
-                Path.of("kimlik/sunucu-mldsa.key"),
-                Path.of("kimlik/sunucu-mldsa.pub"));
+                kimlikDizini.resolve("sunucu-mldsa.key"),
+                kimlikDizini.resolve("sunucu-mldsa.pub"));
 
         sunucuSoketi = new ServerSocket(port);
         calisiyor = true;
@@ -168,9 +198,9 @@ public class Sunucu {
                             sayac++,
                             soket,
                             yonlendirici,
-                            AYARLAR,
+                            ayarlar,
                             sunucuKimligi,
-                            this::logYaz);
+                            loglayici);
 
                     Yonlendirici.Atama atama = yonlendirici.kaydet(oturum);
 
@@ -320,145 +350,4 @@ public class Sunucu {
             sunucu.durdur();
         }
     }
-
 }
-/*
- * public static void main(String[] args)
- * throws IOException, GeneralSecurityException {
- * 
- * SunucuAyarlari ayarlar;
- * 
- * try {
- * ayarlar = SunucuAyarlari.coz(args);
- * } catch (IllegalArgumentException e) {
- * System.err.println("Yapılandırma hatası: " + e.getMessage());
- * System.err.println("Kullanım: Sunucu [--port 5000]");
- * return;
- * }
- * 
- * // Sunucunun kalıcı ML-DSA-65 kimliği.
- * // İlk çalıştırmada oluşturulur, sonraki çalıştırmalarda aynı kimlik
- * yüklenir.
- * ServerIdentity sunucuKimligi = ServerIdentity.loadOrCreate(
- * Path.of("kimlik/sunucu-mldsa.key"),
- * Path.of("kimlik/sunucu-mldsa.pub"));
- * 
- * Yonlendirici yonlendirici = new Yonlendirici();
- * 
- * try (ServerSocket ss = new ServerSocket(ayarlar.port())) {
- * 
- * // Sunucu başlangıç bilgileri
- * System.out.println();
- * System.out.println("==================================================");
- * System.out.println("             GÜVENLİ HABERLEŞME SUNUCUSU");
- * System.out.println("==================================================");
- * 
- * System.out.println();
- * System.out.println("[ KİMLİK DOĞRULAMA ]");
- * System.out.println("  Algoritma : ML-DSA-65");
- * System.out.println("  Durum     : Başarılı");
- * System.out.println("  Parmak İzi: "
- * + sunucuKimligi.publicKey().fingerprint());
- * 
- * System.out.println();
- * System.out.println("[ SUNUCU YAPILANDIRMASI ]");
- * System.out.println("  Durum          : Çalışıyor");
- * System.out.println("  Port           : " + ayarlar.port());
- * System.out.println("  İstemci Limiti : " + Yonlendirici.KAPASITE);
- * System.out.println("  AES            : MANUEL");
- * System.out.println("  Mod            : CBC");
- * System.out.println("  Dolgulama      : PKCS7");
- * 
- * System.out.println();
- * System.out.println("[ BAĞLANTI ADRESLERİ ]");
- * adresleriYazdir(ayarlar.port());
- * 
- * System.out.println();
- * System.out.println("==================================================");
- * System.out.println("       İSTEMCİLERDEN BAĞLANTI BEKLENİYOR");
- * System.out.println("==================================================");
- * System.out.println();
- * 
- * int sayac = 1;
- * 
- * while (true) {
- * Socket soket = ss.accept();
- * 
- * try {
- * Oturum oturum = new Oturum(
- * sayac++,
- * soket,
- * yonlendirici,
- * AYARLAR,
- * sunucuKimligi);
- * 
- * Yonlendirici.Atama atama = yonlendirici.kaydet(oturum);
- * 
- * if (atama == null) {
- * new Thread(() -> oturum.reddet(
- * "Sunucu dolu: en fazla "
- * + Yonlendirici.KAPASITE
- * + " istemci kabul edilir"))
- * .start();
- * continue;
- * }
- * 
- * oturum.kimlikAta(
- * atama.kimlik(),
- * atama.karsiKimlik());
- * 
- * new Thread(
- * oturum,
- * "oturum-" + oturum.id()).start();
- * 
- * } catch (IOException e) {
- * System.out.println("[HATA] Bağlantı hazırlanamadı: " + e.getMessage());
- * 
- * try {
- * soket.close();
- * } catch (IOException ignored) {
- * }
- * }
- * }
- * 
- * } catch (BindException e) {
- * System.err.println();
- * System.err.println("[ HATA ]");
- * System.err.println("Port " + ayarlar.port() + " açılamadı.");
- * System.err.println("Başka bir sunucu çalışıyor olabilir "
- * + "ya da port başka bir program tarafından kullanılıyor.");
- * System.err.println("Ayrıntı: " + e.getMessage());
- * }
- * }
- * 
- * 
- * /** İkinci bilgisayardaki istemcinin bağlanabileceği adresleri gösterir.
- * 
- * private static void adresleriYazdir(int port) {
- * 
- * try {
- * for (NetworkInterface ag :
- * Collections.list(NetworkInterface.getNetworkInterfaces())) {
- * 
- * if (!ag.isUp() || ag.isLoopback()) {
- * continue;
- * }
- * 
- * for (InetAddress adres : Collections.list(ag.getInetAddresses())) {
- * 
- * if (adres instanceof Inet4Address) {
- * System.out.println(
- * "  " + adres.getHostAddress()
- * + ":" + port
- * + "  (" + ag.getDisplayName() + ")");
- * }
- * }
- * }
- * 
- * } catch (SocketException e) {
- * System.out.println(
- * "  Ağ adresleri okunamadı: " + e.getMessage());
- * }
- * }
- * 
- */
