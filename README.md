@@ -232,14 +232,31 @@ Arayüzü betik kullanmadan başlatmak için:
 .\mvnw.cmd -pl arayuz javafx:run
 ```
 
+### Hangi Bilgisayarda Ne Çalışır?
+ 
+Testlerde iki bilgisayar aynı ağa bağlanmıştır:
+ 
+| Bilgisayar | Çalışan program | Bağlanılan adres |
+|---|---|---|
+| Bilgisayar 1 (`10.65.110.167`) | Sunucu (port 5000) | |
+| Bilgisayar 1 (`10.65.110.167`) | İstemci 2 (ayrı pencere) | `10.65.110.167:5000` |
+| Bilgisayar 2 (`10.65.110.236`) | İstemci 1 | `10.65.110.167:5000` |
+ 
+1. Her iki bilgisayarda projeyi derleyin.
+2. Bilgisayar 1'de `ipconfig` ile IPv4 adresini öğrenin ve sunucuyu başlatın. Güvenlik duvarında 5000 portuna izin verin.
+3. Bilgisayar 2'de istemciyi açıp bu adrese bağlanın. İlk bağlanan istemci `istemci-1` olur.
+4. Bilgisayar 1'de ikinci bir pencerede istemciyi açıp aynı adrese bağlanın.
+ 
+IP adresleri ağa göre değişir. Tek bilgisayarda denemek için üç ayrı pencere açıp istemcilerde `127.0.0.1` kullanın.
+ 
 ### Uygulama Akışı
-
+ 
 1. Uygulama açıldığında sunucu veya istemci rolü seçilir.
 2. Sunucu rolünde parola ekranı üzerinden sunucu yönetim ekranına geçilir.
 3. İstemci rolünde bağlantı bilgileri girilerek sunucuya bağlanılır.
 4. İki istemci de bağlandıktan sonra metin mesajı ve PDF aktarımı gerçekleştirilebilir.
 5. İstemciler güvenli veya güvensiz haberleşme modunu kullanabilir.
-
+ 
 ## Güvenlik Notu
-
+ 
 Sunucu kimlik doğrulamasında kullanılan ML-DSA-65 özel anahtarı gizli tutulmalıdır. Özel anahtar dosyaları Git deposuna eklenmemelidir. İstemcilerin sunucuyu doğrulaması için kullanılan açık anahtar paylaşılabilir.
