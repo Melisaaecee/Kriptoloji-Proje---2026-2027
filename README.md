@@ -45,6 +45,8 @@ Haberleşme akışı şu şekildedir:
 4. Sunucu veriyi hedef istemcinin oturum anahtarıyla yeniden şifreler.
 5. Şifrelenmiş veri hedef istemciye iletilir.
 
+Sunucu içeriği açık görür; şifreleme uçtan uca değil, her istemci ile sunucu arasındadır.
+
 Böylece istemciler arasında doğrudan bağlantı kurulmadan sunucu üzerinden güvenli haberleşme gerçekleştirilir.
 
 ## Kullanılan Kriptografik Yöntemler
@@ -92,13 +94,34 @@ Dört anahtar değişim yöntemi için aşağıdaki değerler ölçülür:
 
 Her yöntem için 10 ölçüm alınarak sonuçlar karşılaştırılır.
 
+Ölçümleri ve AES karşılaştırmasını çalıştırmak için:
+
+```powershell
+.\mvnw.cmd -pl kutuphane compile exec:java
+.\mvnw.cmd -pl kutuphane compile exec:java "-Dexec.mainClass=ktu.guvenlihaberlesme.crypto.aes.AesKarsilastirma"
+```
+
+### Ölçüm Sonuçları
+
+10 ölçümün ortalaması ([`olcum/kex.csv`](olcum/kex.csv)). İki taraf aynı süreçte çalıştırıldığı için ağ gecikmesi dahil değildir.
+
+| Yöntem | Anahtar üretme (ms) | Anahtar değişimi (ms) | Paket boyutu (bayt) |
+|---|---|---|---|
+| RSA-2048 | 48,239 | 1,165 | 550 |
+| DH-2048 | 0,250 | 0,851 | 1112 |
+| ECDH P-256 | 0,412 | 1,920 | 182 |
+| ML-KEM-768 | 0,177 | 0,492 | 2272 |
+
 ## Wireshark ile Ağ Trafiği Analizi
 
 Güvenli ve güvensiz haberleşme sırasında oluşan ağ trafiği Wireshark kullanılarak incelenir.
 
-- Güvensiz modda mesaj içeriklerinin açık biçimde görülebilmesi gözlemlenir.
-- Güvenli modda uygulama verilerinin şifreli aktarımı incelenir.
-- Her iki mod için ağ kayıtları alınır.
+[`wireshark/`](wireshark) klasöründe güvensiz mod ve dört güvenli mod için ikişer kayıt vardır (port 5000).
+
+- `bilgisayar1`: sunucu ve istemci 2
+- `bilgisayar2`: istemci 1
+
+Güvensiz modda mesajlar ve PDF içeriği okunabilir. Güvenli modlarda mod, kimlik ve durum bilgileri görünür; mesaj ve dosya içerikleri okunamaz.
 
 ## Proje Yapısı
 
@@ -133,12 +156,12 @@ proje/
 
 ### Modüllerin Görevleri
 
-| Modül | Görevi |
-|---|---|
-| `arayuz` | JavaFX masaüstü arayüzü ve ekran geçişleri |
-| `istemci` | Sunucuya bağlanma, mesaj ve PDF gönderme/alma |
-| `sunucu` | İstemci bağlantılarını yönetme ve verileri yönlendirme |
-| `kutuphane` | Protokol, AES, anahtar değişimi ve dijital imza işlemleri |
+| Modül | Görevi | Sorumlu |
+|---|---|---|
+| [`sunucu`](sunucu/README.md) | Bağlantılar, el sıkışma, yönlendirme | İrem Akyolal |
+| [`istemci`](istemci/README.md) | Bağlantı, mesaj ve PDF gönderme/alma | Melisa Ece |
+| [`kutuphane`](kutuphane/README.md) | Protokol, AES, anahtar değişimi, imza, ölçüm | Mehmet Yılmaz |
+| `arayuz` | JavaFX masaüstü arayüzü | |
 
 ## Kullanılan Teknolojiler
 
@@ -155,19 +178,33 @@ proje/
 
 Projeyi bilgisayarınıza klonladıktan sonra proje ana dizinine geçin.
 
-Tüm modülleri temizleyip derlemek ve testleri çalıştırmak için:
+Java 17 (JDK) kurulu olmalıdır. Tüm modülleri derlemek, testleri çalıştırmak ve modülleri yerel Maven deposuna kurmak için:
 
 **Windows PowerShell:**
 
 ```powershell
-.\mvnw.cmd clean package
+.\mvnw.cmd clean install
 ```
 
 **Linux / macOS:**
 
 ```bash
-./mvnw clean package
+./mvnw clean install
 ```
+
+## Sunucu Kimliğinin Hazırlanması
+
+Sunucunun ML-DSA-65 özel anahtarı depoda bulunmaz. İstemci yalnızca koda sabitlenmiş açık anahtara güvendiği için, projeyi yeni bir sunucu bilgisayarında çalıştırmadan önce şu adımlar uygulanmalıdır:
+
+1. Proje ana dizininde yeni kimliği üretin:
+
+   ```powershell
+   .\mvnw.cmd -pl kutuphane compile exec:java "-Dexec.mainClass=ktu.guvenlihaberlesme.crypto.sig.ServerIdentityTool" "-Dexec.args=kimlik"
+   ```
+
+2. Oluşan `kimlik/sunucu-mldsa.pub` dosyasını `istemci/src/main/resources/ktu/guvenlihaberlesme/client/` klasörüne kopyalayın.
+3. Komutun yazdırdığı parmak izini `GuvenliOturumKurucu.java` dosyasındaki `BEKLENEN_PARMAK_IZI` sabitine yazın.
+4. Projeyi yeniden derleyin (`.\mvnw.cmd clean install`). Aynı açık anahtar ve parmak izi bütün istemci bilgisayarlarında kullanılmalıdır.
 
 ## Uygulamayı Çalıştırma
 
