@@ -161,7 +161,7 @@ proje/
 | [`sunucu`](sunucu/README.md) | Bağlantılar, el sıkışma, yönlendirme | İrem Akyolal |
 | [`istemci`](istemci/README.md) | Bağlantı, mesaj ve PDF gönderme/alma | Melisa Ece |
 | [`kutuphane`](kutuphane/README.md) | Protokol, AES, anahtar değişimi, imza, ölçüm | Mehmet Yılmaz |
-| `arayuz` | JavaFX masaüstü arayüzü | |
+| `arayuz` | JavaFX masaüstü arayüzü | Melisa Ece |
 
 ## Kullanılan Teknolojiler
 
