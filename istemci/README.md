@@ -1,4 +1,6 @@
-﻿# Güvenli Haberleşme Sistemi – İstemci Modülü
+# Güvenli Haberleşme Sistemi – İstemci Modülü
+
+Sorumlu: Melisa Ece
 
 ## 1. Genel Bakış
 
@@ -31,7 +33,7 @@ Uygulama iki haberleşme modunu destekler:
 ```text
 istemci/
 ├── src/
-│   ├── main/
+│   └── main/
 │   │   └── java/
 │   │       └── ktu/
 │   │           └── guvenlihaberlesme/
@@ -46,8 +48,6 @@ istemci/
 │   │                   ├── KonsolYonetici.java
 │   │                   ├── KonsolGirdiYonetici.java
 │   │                   └── KonsolCiktiYonetici.java
-│   └── test/
-│       └── java/
 ├── pom.xml
 └── README.md
 ```
@@ -141,37 +141,37 @@ Arayüz ile istemci haberleşmesi `ArayuzIstemciServisi` üzerinden yürütülü
 
 ## 8. Kurulum ve Derleme
 
-Proje ana dizininden istemci modülünü bağımlılıklarıyla birlikte derlemek için:
+JDK 17 gerekir. Proje ana dizininde:
 
 ```powershell
-.\mvnw.cmd -pl istemci -am clean package
-```
-
-Tüm proje modüllerini derlemek ve testleri çalıştırmak için:
-
-```powershell
-.\mvnw.cmd clean package
+.\mvnw.cmd clean install
 ```
 
 ## 9. Uygulamayı Çalıştırma
 
-İstemci uygulaması JavaFX arayüzü üzerinden başlatılır. Öncelikle sunucunun çalışır durumda olması gerekir.
+Sunucu çalışır durumda olmalıdır. Arayüz için `.\baslat.ps1` çalıştırıp istemci rolünü seçin.
 
-Proje ana dizininde:
-
-```powershell
-.\baslat.ps1
-```
-
-Alternatif olarak:
+Konsol istemcisi:
 
 ```powershell
-.\mvnw.cmd -pl arayuz javafx:run
+.\mvnw.cmd clean install
+.\mvnw.cmd -pl istemci exec:java "-Dexec.args=--host 192.168.1.10 --port 5000 --mode GUVENLI --kex ML_KEM_768"
 ```
 
-Uygulama açıldığında istemci rolü seçilir. İkinci istemci de ayrı bir bilgisayarda veya ayrı bir uygulama örneğinde başlatılarak sunucuya bağlanabilir.
+| Parametre | Değerler | Varsayılan |
+|---|---|---|
+| `--host` | Sunucu IP adresi | `127.0.0.1` |
+| `--port` | 1–65535 | `5000` |
+| `--mode` | `GUVENSIZ`, `GUVENLI` | `GUVENSIZ` |
+| `--kex` | `RSA_2048`, `DH_2048`, `ECDH_P256`, `ML_KEM_768` | `RSA_2048` |
 
-## 10. Testler
+Verilmeyen değerler konsolda sorulur. `--kex` yalnızca güvenli modda kullanılır.
+
+## 10. Sunucu Doğrulaması
+
+İstemci, uygulamaya gömülü `sunucu-mldsa.pub` dosyasını ve sabit parmak izini kullanır. İmza doğrulanmazsa güvenli bağlantı kurulmaz. Yeni bir sunucu anahtarı kullanılacaksa ana [README](../README.md) içindeki adımlar uygulanmalıdır.
+
+## 11. Testler
 
 İstemci modülünde test edilmesi gereken temel senaryolar:
 
@@ -185,10 +185,12 @@ Uygulama açıldığında istemci rolü seçilir. İkinci istemci de ayrı bir b
 - Hatalı veya eksik dosya aktarımının yönetilmesi
 - Bağlantı kesilmesi durumunun yönetilmesi
 
-## 11. Modül Bilgileri
+## 12. Modül Bilgileri
 
 - **Modül adı:** `istemci`
 - **Group ID:** `ktu.guvenlihaberlesme`
 - **Artifact ID:** `istemci`
 - **Java sürümü:** 17
 - **Build aracı:** Maven
+
+
